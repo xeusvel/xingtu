@@ -15,7 +15,8 @@
 | rawpy（LibRaw） | 0.28.0 | 相机 RAW 解码 |
 | resvg-py | 0.5.0 | SVG 与 CAD SVG 栅格化 |
 | pycadkit（导入名 `cadkit`） | 0.5.8 | DWG / DXF 读取并生成 SVG |
-| NumPy | 2.3.5 | rawpy 像素数组 |
+| OpenImageIO | 3.2.3.0 | HDR（Radiance `.hdr`）与 EXR（OpenEXR `.exr`）解码 |
+| NumPy | 2.3.5 | rawpy 像素数组；HDR/EXR 的浮点像素与色调映射 |
 | C#（.NET Framework 4.8，Windows 自带 csc） | C# 5 | `shell_ext/src/` 的 Explorer 缩略图 COM 处理程序与开发探针 |
 | PowerShell | Windows PowerShell / PowerShell 7 | `tools/*.ps1`、`shell_ext/*.ps1` 构建与管理员注册脚本 |
 | Inno Setup | 6.7.4 | `packaging/xingtu.iss` → 安装包 |
@@ -26,18 +27,18 @@
 Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit 的 Rust 实现、PDFium 的 C++ 实现
 属于第三方库内部，不是星图自有代码。
 
-### 自有代码规模（0.4.1 统计，不含第三方库/字体/测试样本）
+### 自有代码规模（0.5.0 统计，不含第三方库/字体/测试样本）
 
 | 部分 | 文件数 | 约行数 |
 | --- | ---: | ---: |
-| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.22 万行） | 29 | 18,465 |
-| Python 工具（`tools/`） | 13 | 1,683 |
-| Python 测试（`tests/`） | 16 | 10,990 |
+| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.22 万行） | 30 | 18,833 |
+| Python 工具（`tools/`） | 13 | 1,659 |
+| Python 测试（`tests/`） | 17 | 11,263 |
 | C#（`shell_ext/src/`） | 4 | 1,961 |
 | PowerShell 脚本 | 4 | 405 |
 | Inno Setup 脚本 | 1 | 163 |
 
-测试共 **415 项**（14 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
+测试共 **426 项**（15 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
 
 ### 整体分层
 
@@ -50,7 +51,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 ┌───────────────────────────────▼──── 核心层（无 Qt 依赖，可在无窗口下运行）────────────────────┐
 │ config → media（扫描/排序/筛选）                                                          │
 │ rendering（按格式分发解码 + 探针 + 缩略图） ← Pillow / psd-tools / pypdfium2 / heif /      │
-│                                                rawpy / resvg / cadkit                    │
+│                                                rawpy / resvg / cadkit / OpenImageIO        │
 │ animation（动图元数据与帧） · imaging（编辑与保存） · batch（批量转换/重命名）            │
 │ settings（JSON 设置） · associations（注册表/备份） · single_instance · thumbnail_cli     │
 └───────────────────────────────┬──────────────────────────────────────────────────────────┘
@@ -77,14 +78,26 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 1. `ViewerPage.set_items(items, index)` 设置当前列表与 `FilmstripWidget`，`_load_current()` 递增
    `generation` 并提交 `_MediaLoadTask`。
 2. 任务内先 `rendering.probe_media`（尺寸/页数/是否有 alpha），再按类型加载：
-   - `KIND_IMAGE`：Pillow；SVG → resvg；RAW → rawpy；DWG/DXF → cadkit→SVG→resvg；
+   - `KIND_IMAGE`：Pillow；HDR/EXR → `hdr_formats`（OpenImageIO → 自动曝光/高光压缩 → SDR）；
+     SVG → resvg；RAW → rawpy；DWG/DXF → cadkit→SVG→resvg；
      动图额外 `animation.probe_animation`，再按 `ANIM_MAX_SIDE` 加载首帧；
    - `KIND_PSD`：Pillow 合并预览（大 PSD 快路径）或 psd-tools 合成；
    - `KIND_PDF` / `KIND_AI`：pypdfium2 按页渲染，`PDF_RENDER_MAX_SIDE` 限制清晰度；
-   超过限制的 RAW/CAD/SVG 以 `max_side=2600` 约束首开内存。
+   超过限制的 RAW/CAD/SVG/HDR/EXR 以 `max_side=2600` 约束首开内存。
 3. 结果转 `QImage` 回主线程；`ImageCanvas` 自绘（缩放/平移/旋转/棋盘格/边框）；动图帧通过
    定时器与滑块控制；文档页面由 `_go_page` 重新提交加载。
 4. `generation` 不匹配的结果直接丢弃，用户快速连续翻页不会出现旧图覆盖新图。
+
+### HDR / EXR 的预览与只读策略
+
+- `hdr_formats.py` 用 OIIO `ImageBuf` 读 `spec`（探针）与 `get_pixels(FLOAT)`（解码）；先按通道名/alpha
+  通道选出 RGB(A)，清理 NaN/Inf/负值，再在**线性光**里缩小到目标尺寸（查看器 2600 / 缩略图 ≤360），
+  然后做自动曝光（几何平均亮度映射到 18% 灰）+ 亮度保持的 extended Reinhard 高光压缩 + sRGB
+  传递函数，输出普通 RGB/RGBA PIL 图。查看器、缩略图、缩略图条、`--thumb`、右键转换共用它。
+- 单张上限 40 MP（保护内存；8K equirect 33.5 MP 仍可读）；Deep EXR 给出明确不支持提示。
+- HDR/EXR 的 `MediaItem.is_hdr` 为真、`editable` 为假；查看器隐藏旋转/裁剪/调整按钮与右键“裁剪”，
+  `_rotate/_request_edit/_save_rotation_copy` 也拒绝执行；右键“转换格式/复制图片/图片信息”仍可用。
+  这样不会把浮点高动态范围在编辑/保存 SDR 时悄悄丢掉。
 
 ### 编辑/转换/批量
 
@@ -130,9 +143,10 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 
 | 模块 | 职责 |
 | --- | --- |
-| `xingtu/config.py` | 版本、格式集合（图片/现代图片/RAW/CAD/PSD/AI/PDF）、扩展名徽标、`ALL_EXTENSIONS`、文件过滤器、数据目录 |
+| `xingtu/config.py` | 版本、格式集合（图片/HDR/现代图片/RAW/CAD/PSD/AI/PDF）、扩展名徽标、`ALL_EXTENSIONS`、文件过滤器、数据目录 |
 | `xingtu/media.py` | `MediaItem`、`scan_folder`、排序、筛选、`kind_for_suffix`；不依赖 Qt |
-| `xingtu/rendering.py` | `probe_media` / `load_media` / `render_thumbnail` / `render_quality_thumbnail`；Pillow 常见图片、HEIF 注册、psd-tools（PSD/PSB）、pypdfium2（PDF/AI）、resvg（SVG）、cadkit+resvg（DWG/DXF）、rawpy（RAW）；返回 PIL Image 与 `MediaInfo` |
+| `xingtu/rendering.py` | `probe_media` / `load_media` / `render_thumbnail` / `render_quality_thumbnail`；Pillow 常见图片、HEIF 注册、psd-tools（PSD/PSB）、pypdfium2（PDF/AI）、resvg（SVG）、cadkit+resvg（DWG/DXF）、rawpy（RAW）、OpenImageIO（HDR/EXR，经 `hdr_formats`）；返回 PIL Image 与 `MediaInfo`（含 `is_hdr`） |
+| `xingtu/hdr_formats.py` | OpenImageIO 读取 Radiance HDR / OpenEXR；通道选择、NaN/Inf 清理、线性光缩小、自动曝光、extended Reinhard、sRGB 映射；不依赖 Qt |
 | `xingtu/animation.py` | GIF / APNG / 动态 WebP 的元数据与帧解码、帧数/内存预算；不依赖 Qt |
 | `xingtu/imaging.py` | 旋转、裁剪、缩放、保存副本、`save_pdf`、预计大小、无冲突命名；纯 PIL |
 | `xingtu/batch.py` | 批量转换计划/执行、重命名模板解析与执行/撤销；纯 Python + PIL |
@@ -187,6 +201,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
    `PROGID_LABELS`、`packaging/xingtu.iss` 的 `[Registry]` 与关联测试。
 
 当前特殊渲染函数：
+- `hdr_formats.probe_hdr / load_hdr / render_hdr_thumbnail`：OpenImageIO；`.hdr`、`.exr`；40 MP 上限、Deep 检测、自动曝光 + 高光压缩；
 - `_probe_svg/_render_svg`：读取 `width/height/viewBox`，必要时 resvg 以目标宽度栅格化；
 - `_probe_raw/_load_raw_image`：rawpy/LibRaw，缩略图优先 `extract_thumb`，大图 `half_size`；
 - `_probe_cad/_render_cad`：cadkit → SVG（白底）→ resvg → PIL；探针按 1200px 基准渲染；
@@ -207,7 +222,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 
 - 数据目录：`%LOCALAPPDATA%\XingTu`（可由环境变量 `XINGTU_DATA_DIR` 覆盖，测试用）。
   - `settings.json`、`cache/`、`associations/`（注册前备份与状态）、`rename_history.json` 等。
-- 所有解码使用 Python 库（Pillow、pypdfium2、psd-tools、pillow-heif、rawpy、resvg、cadkit），
+- 所有解码使用 Python 库（Pillow、pypdfium2、psd-tools、pillow-heif、rawpy、resvg、cadkit、OpenImageIO），
   不调用网络；`rendering.py` 没有网络导入。
 - 文件关联只写 HKCU 下星图自己的键与 `OpenWithProgids`/`Capabilities` 中属于星图的值；不写
   `UserChoice`/`UserChoiceLatest`，不删除其他程序的键。用户勾选子集时，取消勾选会清理星图
@@ -228,7 +243,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 ## 构建与发布
 
 - `tools/install_wheels.py`：从 PyPI 拉取固定版本 wheel 到 `.deps`（Pillow、numpy、PySide6-Essentials、
-  shiboken6、pypdfium2、psd-tools、pillow-heif、rawpy、resvg-py、pycadkit、PyInstaller 等）。
+  shiboken6、pypdfium2、psd-tools、pillow-heif、rawpy、resvg-py、pycadkit、OpenImageIO、PyInstaller 等）。
 - `tools/build_app.ps1`：PyInstaller `--windowed` → `dist/XingTu`；复制 `shell_ext` 运行时文件；
   需 `XINGTU_PYTHON` 或 PATH 上的 Python 3.12 x64。
 - `packaging/xingtu.iss`：Inno Setup 6 脚本；安装包不签名。

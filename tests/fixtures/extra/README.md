@@ -13,3 +13,10 @@
 - `sample_plan.dxf` — synthetic plan from the cadkit sample files
   (`site/public/samples/cadkit-sample-plan.dxf`, MIT OR Apache-2.0), used to
   check DXF viewing alongside the tiny generated DXF in the rendering tests.
+
+- `sample.hdr` — small synthetic Radiance RGBE image generated with OpenImageIO
+  (smooth gradient with linear values from 0.02 up to 20.0), used to verify HDR
+  auto-exposure/highlight compression and Radiance decoding.
+- `sample.exr` — real tiled, mip-mapped EXR sample from the OpenEXR test images
+  (`MultiResolution/MirrorPattern.exr`, 512x512 RGB half; Academy Software
+  Foundation openexr-images, BSD-3-Clause). Used to verify tiled EXR decoding.

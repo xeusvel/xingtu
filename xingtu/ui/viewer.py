@@ -69,7 +69,13 @@ PDF_RENDER_MAX_SIDE = 2800
 ANIM_MAX_SIDE = animation.DEFAULT_MAX_SIDE
 ANIM_MAX_FRAMES = animation.DEFAULT_MAX_FRAMES
 _LIMITED_LOAD_EXTS = frozenset(
-    (*config.RAW_EXTENSIONS, *config.CAD_EXTENSIONS, ".svg", ".svgz")
+    (
+        *config.RAW_EXTENSIONS,
+        *config.CAD_EXTENSIONS,
+        *config.HDR_EXTENSIONS,
+        ".svg",
+        ".svgz",
+    )
 )
 PSD_VIEW_MAX_SIDE = 4096
 MAX_SCALE = 16.0
@@ -1431,6 +1437,7 @@ class ViewerPage(QWidget):
             and item is not None
             and item.kind == config.KIND_IMAGE
             and self._anim_info is None
+            and not item.is_hdr
         )
         for widget in self._edit_widgets:
             widget.setVisible(is_raster)
@@ -1858,6 +1865,7 @@ class ViewerPage(QWidget):
             or self._has_error
             or self._current_pil is None
             or self._is_animation()
+            or item.is_hdr
         ):
             return
         self._canvas.rotate(clockwise)
@@ -1878,6 +1886,7 @@ class ViewerPage(QWidget):
             or self._has_error
             or self._current_pil is None
             or self._is_animation()
+            or item.is_hdr
         ):
             return
         self.edit_requested.emit(kind)
@@ -1905,7 +1914,10 @@ class ViewerPage(QWidget):
             and self._canvas.has_image()
         )
         can_crop = (
-            ready and item.kind == config.KIND_IMAGE and not self._is_animation()
+            ready
+            and item.kind == config.KIND_IMAGE
+            and not self._is_animation()
+            and not item.is_hdr
         )
         menu = QMenu(self)
         reveal_action = menu.addAction(
@@ -2120,6 +2132,9 @@ class ViewerPage(QWidget):
             rows.append(("颜色", f"{mode} · 透明通道：{alpha}"))
         if self._rotation % 360:
             rows.append(("旋转", f"{self._rotation % 360}°（尚未保存）"))
+        if info is not None and info.is_hdr:
+            rows.append(("显示", "HDR / EXR 已自动曝光并压缩高光，作为 SDR 预览显示"))
+            rows.append(("编辑", "只读：可查看、复制、转换格式；不提供旋转 / 裁剪 / 调整"))
         if self._anim_info is not None and not self._has_error:
             anim = self._anim_info
             loop_text = (
@@ -2173,6 +2188,7 @@ class ViewerPage(QWidget):
             or self._rotation % 360 == 0
             or self._current_pil is None
             or self._is_animation()
+            or item.is_hdr
         ):
             return False
         ext = item.ext if item.ext in SAVEABLE_EXTENSIONS else ".png"

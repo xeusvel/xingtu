@@ -396,7 +396,7 @@ class WelcomePage(QWidget):
         root.addSpacing(14)
 
         meta = QLabel(
-            "支持 JPG · PNG · WebP · HEIC · AVIF · RAW · SVG · CAD · PSD/PSB · PDF · AI", self
+            "支持 JPG · PNG · WebP · HEIC · AVIF · HDR/EXR · RAW · SVG · CAD · PSD/PSB · PDF · AI", self
         )
         meta.setObjectName("welcomeMeta")
         meta.setAlignment(Qt.AlignmentFlag.AlignCenter)

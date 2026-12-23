@@ -29,7 +29,7 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
-from . import config
+from . import config, hdr_formats
 
 try:  # HEIC/HEIF decoding through Pillow's registered opener.
     from pillow_heif import register_heif_opener as _register_heif_opener
@@ -64,6 +64,7 @@ _PSD_BASE_CHANNELS = {0: 1, 1: 1, 2: 1, 3: 3, 4: 4, 7: 1, 8: 1, 9: 3}
 _PSD_RESOURCE_VERSION_INFO = 1057
 
 _SVG_EXTS = frozenset({".svg", ".svgz"})
+_HDR_EXTS = frozenset(config.HDR_EXTENSIONS)
 _RAW_EXTS = frozenset(config.RAW_EXTENSIONS)
 _CAD_EXTS = frozenset(config.CAD_EXTENSIONS)
 
@@ -111,6 +112,7 @@ class MediaInfo:
     height: int
     page_count: int = 1  # 图片/PSD=1；PDF/AI 为页数
     has_alpha: bool = False
+    is_hdr: bool = False  # HDR/EXR: scene-linear float source, preview is tone-mapped SDR
 
 
 # ---------------------------------------------------------------------------
@@ -559,6 +561,8 @@ def _probe_cad(path: Path) -> MediaInfo:
 
 def _probe_special_image(path: Path) -> MediaInfo | None:
     suffix = path.suffix.lower()
+    if suffix in _HDR_EXTS:
+        return _probe_hdr_image(path)
     if suffix in _SVG_EXTS:
         return _probe_svg(path)
     if suffix in _RAW_EXTS:
@@ -566,6 +570,23 @@ def _probe_special_image(path: Path) -> MediaInfo | None:
     if suffix in _CAD_EXTS:
         return _probe_cad(path)
     return None
+
+
+def _probe_hdr_image(path: Path) -> MediaInfo:
+    try:
+        info = hdr_formats.probe_hdr(path)
+    except hdr_formats.HdrError as exc:
+        raise MediaRenderError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise MediaRenderError(_MSG_BAD_IMAGE) from exc
+    return MediaInfo(
+        kind=config.KIND_IMAGE,
+        width=int(info.width),
+        height=int(info.height),
+        page_count=1,
+        has_alpha=bool(info.has_alpha),
+        is_hdr=True,
+    )
 
 
 def _pillow_fallback(path: Path) -> Image.Image | None:
@@ -1035,6 +1056,15 @@ def load_media(
 
     if resolved_kind == config.KIND_IMAGE:
         suffix = p.suffix.lower()
+        if suffix in _HDR_EXTS:
+            target = side or hdr_formats.HDR_DEFAULT_SIDE
+            try:
+                image = hdr_formats.load_hdr(p, max_side=target)
+            except hdr_formats.HdrError as exc:
+                raise MediaRenderError(str(exc)) from exc
+            except Exception as exc:  # noqa: BLE001
+                raise MediaRenderError(_MSG_BAD_IMAGE) from exc
+            return _finish(image, side, bg)
         if suffix in _SVG_EXTS:
             return _finish(_render_svg(p, side or 2400), side, bg)
         if suffix in _RAW_EXTS:
@@ -1073,6 +1103,14 @@ def render_thumbnail(
 
     if resolved_kind == config.KIND_IMAGE:
         suffix = p.suffix.lower()
+        if suffix in _HDR_EXTS:
+            try:
+                image = hdr_formats.render_hdr_thumbnail(p, max_side=side)
+            except hdr_formats.HdrError as exc:
+                raise MediaRenderError(str(exc)) from exc
+            except Exception as exc:  # noqa: BLE001
+                raise MediaRenderError(_MSG_BAD_IMAGE) from exc
+            return _fit_longest(image, side)
         if suffix in _SVG_EXTS:
             return _fit_longest(_render_svg(p, side), side)
         if suffix in _RAW_EXTS:

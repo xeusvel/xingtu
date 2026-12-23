@@ -3,7 +3,7 @@
 
 “星图”是一个 Windows 本地看图软件：打开文件夹看缩略图、放大缩小、
 旋转、裁剪、改尺寸、压缩、批量转换和重命名；支持 JPG/PNG/WebP 等常见图片，
-PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、相机 RAW，
+HDR/EXR、PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、相机 RAW，
 以及 GIF / APNG / 动态 WebP 动图。
 
 它没有广告、没有弹窗、不需要登录，也不会把图片传到网上。
@@ -13,7 +13,7 @@ PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、�
 一、安装
 --------------------------------------------------
 
-1. 双击安装包 XingTu-Setup-0.4.1.exe。
+1. 双击安装包 XingTu-Setup-0.5.0.exe。
 2. 按提示点“下一步”。默认装到当前用户目录，不需要管理员权限。
 3. 安装完成后，桌面和开始菜单会出现“星图”。
 
@@ -36,7 +36,7 @@ PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、�
 1. 打开星图，点右上角“设置”（或按 Ctrl+逗号）。
 2. 在“默认打开格式”里勾选你希望交给星图打开的格式（可全选/清空）。
    常见图片、设计稿与文档、CAD 图纸直接显示；“更多格式”可展开 HEIC、AVIF、
-   SVG、相机 RAW 等 16 种。新安装时全部格式默认已勾选；从旧版本升级会保留
+   HDR、EXR、SVG、相机 RAW 等 18 种。新安装时全部格式默认已勾选；从旧版本升级会保留
    你之前勾选的格式，新增格式可以在“更多格式”里自行勾选。
 3. 点“设为默认”。Windows 11 会保护“默认应用”，通常还需要你确认：
    点“打开系统默认应用”，在“星图”这一项点“设为默认”。
@@ -63,12 +63,13 @@ PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、�
 显示）。设置分为：
 · 外观：浅色 / 深色。
 · 浏览：底部缩略图条、动图自动播放（开关式）。
-· 默认打开格式：33 种格式的勾选标签：
+· 默认打开格式：35 种格式的勾选标签：
   - 常见图片：JPG、JPEG、JPE、JFIF、PNG、WebP、GIF、BMP、TIF、TIFF、ICO
   - 设计稿与文档：PSD、PSB、AI、PDF
   - CAD 图纸：DWG、DXF
   - 点“更多格式”可展开：现代图片（TGA、DDS、HEIC、HEIF、AVIF、JP2、SVG、
-    SVGZ）与相机 RAW（CR2、CR3、NEF、ARW、DNG、ORF、RW2、RAF）。
+    SVGZ）、HDR / 3D 渲染（HDR、EXR）与相机 RAW（CR2、CR3、NEF、ARW、DNG、
+    ORF、RW2、RAF）。
   各项可勾选/取消，可“全选/清空”，然后点“设为默认”。状态行会显示当前
   生效情况和待确认数量。
 · 资源管理器缩略图：为 PSD / AI / PDF 显示资源管理器缩略图。
@@ -168,6 +169,10 @@ PSD/PSB、PDF、PDF 兼容 AI、DWG/DXF CAD 图纸、HEIC/HEIF、AVIF、SVG、�
   多帧 HEIC/AVIF 暂不播放。
 · 相机 RAW（CR2、CR3、NEF、ARW、DNG、ORF、RW2、RAF）：按相机白平衡解码，
   可查看、旋转、裁剪、转换格式；很新的相机型号可能暂不支持。
+· HDR（.hdr）/ EXR（.exr）：采用自动曝光和高光压缩，把高动态范围映射成普通显示器
+  能看清的画面（不会把高光直接截成一片白）。HDR/EXR 是**只读**的：可以查看、复制、
+  右键“转换格式”（导出为 JPG/PNG/WebP 等 SDR 文件），但不提供旋转/裁剪/调整，避免
+  在不注意时丢失动态范围。单张上限约 4000 万像素；Deep EXR、多 part EXR 暂不支持。
 · 视频（MP4 / MKV / MOV 等）：星图专注看图，**不做视频模块**；请在查看器
   右上角点“用默认程序打开”，交给系统播放器。
 
@@ -318,6 +323,11 @@ Windows 资源管理器本身就支持 JPG、PNG、GIF 等常见图片的缩略�
   HEIC / HEIF / AVIF / JP2 / SVG / SVGZ
   RAW：CR2 / CR3 / NEF / ARW / DNG / ORF / RW2 / RAF
 
+HDR / EXR（只读，自动映射为 SDR 预览）：
+  HDR   Radiance RGBE（.hdr）；自动曝光 + 高光压缩
+  EXR   OpenEXR（.exr）；支持 RGB/RGBA、灰度、half/float、tiled/mipmap
+  只读：可查看、复制、右键转换格式；不提供旋转 / 裁剪 / 调整。
+
 动图（可播放、可逐帧滑块）：
   GIF、APNG（动画 PNG）、动态 WebP
   注意：动图只读，不提供旋转/裁剪/调整；超过 600 帧或内存预算时只加载
@@ -330,7 +340,8 @@ Windows 资源管理器本身就支持 JPG、PNG、GIF 等常见图片的缩略�
   DWG/DXF  使用开源 CAD 引擎读取并渲染为图纸；可缩放/旋转/转换格式
 
 暂不支持：
-  视频（星图专注看图，不做视频模块；请用默认播放器）、多帧 HEIC/AVIF、EXR/HDR、OFD。
+  视频（星图专注看图，不做视频模块；请用默认播放器）、多帧 HEIC/AVIF、OFD、
+  Deep / 多 part EXR、HDR10 输出与 OCIO 专业色彩管理。
 
 已知限制：
 · PSD 显示的是合并后的效果，极少数依赖特殊效果/字体的图层合成结果
@@ -340,6 +351,8 @@ Windows 资源管理器本身就支持 JPG、PNG、GIF 等常见图片的缩略�
 · 旋转、裁剪、调整只对普通图片开放，保存默认都是“另存副本”；动图只读。
 · PSB 显示合并预览；CAD 的显示与 AutoCAD 可能有差异；RAW 支持取决于
   LibRaw 对相机型号的支持；SVG 的复杂效果以 resvg 支持为准。
+· HDR/EXR 显示的是自动映射后的 SDR 预览；不是 HDR10 输出，不做 OCIO/ACES 专业色彩
+  管理；只读，不提供旋转/裁剪/调整或导出 HDR/EXR；单张上限约 4000 万像素。
 · 没有删除、移动、云同步、账号、AI 修图功能——这是有意的，避免误操作。
 · 超大 PSD 首次打开约 1–2 秒；其他超大图片首次打开也可能需要一两秒。
 · 调整窗口里的“预计大小”是估算值，仅供参考。

@@ -751,7 +751,7 @@ class MainWindow(QMainWindow):
             self._set_empty_state(
                 "images",
                 "这个文件夹里还没有可看的图片",
-                "支持 JPG、PNG、WebP、GIF、BMP、TIFF、HEIC、AVIF、RAW、SVG、CAD、PSD/PSB、PDF 和 AI。\n换一个装图片的文件夹试试。",
+                "支持 JPG、PNG、WebP、HEIC、AVIF、HDR/EXR、RAW、SVG、CAD、PSD/PSB、PDF 和 AI。\n换一个装图片的文件夹试试。",
                 "换个文件夹",
                 self._choose_folder,
                 "folder",
@@ -992,7 +992,7 @@ class MainWindow(QMainWindow):
             return False
         if kind_for_path(file_path) is None:
             self._show_toast(
-                "这个文件格式暂时不支持预览。支持常见图片、HEIC/AVIF、相机 RAW、SVG、CAD 图纸、PSD/PSB、PDF 和 PDF 兼容的 AI。",
+                "这个文件格式暂时不支持预览。支持常见图片、HEIC/AVIF、HDR/EXR、相机 RAW、SVG、CAD 图纸、PSD/PSB、PDF 和 PDF 兼容的 AI。",
                 kind="error",
                 duration=4000,
             )

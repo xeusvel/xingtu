@@ -153,6 +153,8 @@ class SettingsDialogTests(unittest.TestCase):
         try:
             self.assertEqual(len(dialog._format_buttons), len(config.ALL_EXTENSIONS))
             self.assertTrue(all(b.isChecked() for b in dialog._format_buttons.values()))
+            self.assertIn(".hdr", dialog._format_buttons)
+            self.assertIn(".exr", dialog._format_buttons)
             # The extra modern/RAW formats are collapsed by default so the
             # important actions stay above the fold; the switch reveals them.
             self.assertTrue(dialog._more_formats_widget.isHidden())

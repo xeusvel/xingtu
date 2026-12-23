@@ -36,6 +36,7 @@ $argsList = @(
     '--hidden-import', 'xingtu.ui.filmstrip',
     '--hidden-import', 'xingtu.animation',
     '--hidden-import', 'xingtu.associations',
+    '--hidden-import', 'xingtu.hdr_formats',
     '--hidden-import', 'xingtu.ui.convert_dialog',
     '--hidden-import', 'xingtu.ui.info_dialog',
     '--hidden-import', 'pillow_heif',
@@ -47,6 +48,8 @@ $argsList = @(
     '--collect-all', 'rawpy',
     '--collect-all', 'resvg_py',
     '--collect-all', 'cadkit',
+    '--hidden-import', 'OpenImageIO',
+    '--collect-all', 'OpenImageIO',
     (Join-Path $root 'run_xingtu.py')
 )
 if (-not $SkipClean) {

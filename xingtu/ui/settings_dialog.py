@@ -49,6 +49,8 @@ _EXT_LABELS: dict[str, str] = {
     ".heif": "HEIF",
     ".avif": "AVIF",
     ".jp2": "JP2",
+    ".hdr": "HDR",
+    ".exr": "EXR",
     ".svg": "SVG",
     ".svgz": "SVGZ",
     ".cr2": "CR2",
@@ -405,7 +407,7 @@ class SettingsDialog(QDialog):
         )
         self._more_formats_btn.setStyleSheet("font-size: 12px; padding: 0 8px;")
         self._more_formats_btn.setToolTip(
-            "展开 HEIC/HEIF、AVIF、JP2、TGA、DDS、SVG 与相机 RAW 等 16 种格式。"
+            "展开 HEIC/HEIF、AVIF、JP2、HDR、EXR、TGA、DDS、SVG 与相机 RAW 等 18 种格式。"
         )
         self._more_formats_btn.clicked.connect(self._toggle_more_formats)
         tools.addWidget(self._more_formats_btn)
@@ -416,6 +418,7 @@ class SettingsDialog(QDialog):
         extras.setContentsMargins(0, 2, 0, 0)
         extras.setSpacing(8)
         self._format_group(extras, "现代图片", config.EXTRA_IMAGE_EXTENSIONS)
+        self._format_group(extras, "HDR / 3D 渲染", config.HDR_EXTENSIONS)
         self._format_group(extras, "相机 RAW", config.RAW_EXTENSIONS)
         self._more_formats_widget.hide()
         layout.addWidget(self._more_formats_widget)

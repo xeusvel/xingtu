@@ -63,7 +63,13 @@ class MediaItem:
 
     @property
     def editable(self) -> bool:
-        return self.kind in config.EDITABLE_KINDS
+        return self.kind in config.EDITABLE_KINDS and not self.is_hdr
+
+    @property
+    def is_hdr(self) -> bool:
+        """HDR/EXR are scene-linear float sources; view/convert only for now."""
+
+        return self.ext in config.HDR_EXTENSIONS
 
 
 def media_item_for_path(path: str | os.PathLike[str]) -> MediaItem | None:

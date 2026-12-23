@@ -1,6 +1,6 @@
 """Full production-installer test (needs normal user access to HKCU + Start Menu).
 
-Installs release/XingTu-Setup-0.4.1.exe silently into a scratch folder, checks
+Installs release/XingTu-Setup-0.5.0.exe silently into a scratch folder, checks
 shortcuts and registry entries, runs the installed exe's headless QA, then runs
 the uninstaller and checks cleanup. Run only in a normal user desktop session.
 """
@@ -58,7 +58,7 @@ def main() -> int:
         print("HKCU write probe: OK")
     except Exception as exc:  # noqa: BLE001
         print("HKCU write probe FAILED:", repr(exc))
-installer = RELEASE / "XingTu-Setup-0.4.1.exe"
+installer = RELEASE / "XingTu-Setup-0.5.0.exe"
     if not installer.is_file():
         print("installer missing")
         return 1

@@ -132,10 +132,13 @@ class ContractTests(unittest.TestCase):
 
     def test_media_info_fields_and_defaults(self) -> None:
         names = [field.name for field in fields(MediaInfo)]
-        self.assertEqual(names, ["kind", "width", "height", "page_count", "has_alpha"])
+        self.assertEqual(
+            names, ["kind", "width", "height", "page_count", "has_alpha", "is_hdr"]
+        )
         info = MediaInfo(kind="image", width=10, height=20)
         self.assertEqual(info.page_count, 1)
         self.assertIs(info.has_alpha, False)
+        self.assertIs(info.is_hdr, False)
         with self.assertRaises(FrozenInstanceError):
             info.width = 99  # type: ignore[misc]
 

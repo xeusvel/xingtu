@@ -32,7 +32,12 @@ from xingtu.ui.convert_dialog import ConvertDialog  # noqa: E402
 from xingtu.ui.settings_dialog import SettingsDialog  # noqa: E402
 
 OUT = ROOT / "docs" / "screenshots_v2"
-DEMO = Path(os.environ.get("XINGTU_CAPTURE_DEMO") or (ROOT / "artifacts" / "demo_gallery")).expanduser().resolve()
+DEMO = Path(
+    os.environ.get("XINGTU_CAPTURE_DEMO") or (ROOT / "artifacts" / "demo_gallery")
+).expanduser().resolve()
+HDR_DEMO = Path(
+    os.environ.get("XINGTU_CAPTURE_HDR_DEMO") or (ROOT / "artifacts" / "hdr_demo")
+).expanduser().resolve()
 
 
 def wait(app: QApplication, ms: int) -> None:
@@ -158,6 +163,27 @@ def main() -> int:
     snap(dlg, "05_settings_light.png")
     dlg.close()
     wait(app, 150)
+
+    # A real Poly Haven sky HDRI, opened through the normal viewer/tonemap path.
+    if HDR_DEMO.is_dir():
+        hdr_files = sorted(HDR_DEMO.iterdir())
+        if hdr_files:
+            hdr_file = next(
+                (p for p in hdr_files if p.suffix.lower() == ".hdr"), hdr_files[0]
+            )
+            w.open_folder(str(HDR_DEMO))
+            wait(app, 1200)
+            hdr_index = next(
+                (i for i, item in enumerate(w._visible_items) if item.name == hdr_file.name),
+                0,
+            )
+            w._open_viewer_at(hdr_index)
+            wait(app, 1400)
+            snap(w, "14_viewer_hdr_light.png")
+            w.open_folder(str(DEMO))
+            wait(app, 900)
+            w._show_folder_page()
+            wait(app, 250)
 
     # Drive the real theme-switch path: save the setting, rebuild the window.
     w._settings.theme_mode = "dark"

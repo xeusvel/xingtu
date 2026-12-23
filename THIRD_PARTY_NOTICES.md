@@ -25,7 +25,8 @@
 | rawpy | 0.28.0 | 相机 RAW 解码（封装 LibRaw） | MIT；LibRaw：LGPL-2.1 / CDDL（见 `licenses/rawpy/LICENSE.LibRaw`） | https://github.com/letmaik/rawpy · https://www.libraw.org/ |
 | resvg-py | 0.5.0 | SVG 与 CAD SVG 栅格化（Rust `resvg`） | MIT（`licenses/resvg-py/LICENSE`）；resvg 本体为 MPL-2.0 | https://pypi.org/project/resvg-py/ · https://github.com/linebender/resvg |
 | pycadkit（导入名 `cadkit`） | 0.5.8 | DWG / DXF 图纸读取并生成 SVG | MIT OR Apache-2.0（见 `licenses/pycadkit/`） | https://cadkit.org/ · https://github.com/TNYCL/cadkit |
-| numpy | 2.3.5 | rawpy 的像素数组 | BSD-3-Clause | https://numpy.org/ |
+| OpenImageIO | 3.2.3.0 | HDR（Radiance `.hdr`）与 EXR（OpenEXR `.exr`）解码；内置 OpenEXR/Imath/libtiff/libjxl 等 | Apache-2.0（见 `licenses/OpenImageIO/LICENSE.md`；内置依赖许可见 `THIRD-PARTY.md`） | https://openimageio.org/ · https://github.com/AcademySoftwareFoundation/OpenImageIO |
+| numpy | 2.3.5 | rawpy 与 HDR/EXR 的浮点像素处理 | BSD-3-Clause | https://numpy.org/ |
 | attrs | 26.1.0 | psd-tools 依赖 | MIT | https://www.attrs.org/ |
 | packaging | 26.4 | 构建与打包 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
 | pefile | 2024.8.26 | PyInstaller 依赖 | MIT | https://github.com/erocarrera/pefile |
@@ -61,6 +62,9 @@
   仅用于验证 DWG 读取；版权归原作者，遵循 LibreDWG 项目的许可（GPLv3）。
 - `tests/fixtures/extra/sample.psb`：来自 psd-tools 测试数据（`tests/psd_files/2layers.psb`）。
 - `tests/fixtures/extra/sample_plan.dxf`：来自 cadkit 示例（MIT OR Apache-2.0）。
+- `tests/fixtures/extra/sample.exr`：来自 OpenEXR test images（`MultiResolution/MirrorPattern.exr`，
+  Academy Software Foundation openexr-images，BSD-3-Clause）。
+- `tests/fixtures/extra/sample.hdr`：由 OpenImageIO 生成的合成 Radiance RGBE 渐变图。
 - 其余测试图片/动图/PDF/PSD 样本由 `tests/make_samples.py`、`tests/fixtures/animation/build_fixtures.py`
   等脚本生成，或为自有素材。
 - `docs/screenshots/` 中的演示图片由 `tools/make_demo_gallery.py` 生成；截图里的系统界面字体

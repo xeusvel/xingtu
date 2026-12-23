@@ -11,6 +11,21 @@
 - 构建脚本不再写死本机解释器路径；`tools/install_wheels.py` 补齐 Pillow、numpy 固定版本。
 - 源码整理为可直接上传 GitHub 的干净目录；安装包/绿色版作为 Releases 附件单独发布。
 
+## 0.5.0 (2026-12-23)
+
+- **新增 HDR / EXR 支持**：Radiance `.hdr` 与 OpenEXR `.exr`（共 35 种扩展名）。使用
+  OpenImageIO 3.2.3（Apache-2.0）解码，自动曝光 + 亮度保持的 extended Reinhard 高光压缩 + sRGB，
+  输出适合普通显示器的 SDR 预览；缩略图、底部缩略图条、查看器、`--thumb` 共用同一映射。
+- 支持 EXR 的 RGB/RGBA、单通道灰度、half/float、tiled/mipmap 与常见压缩；自动清理 NaN/Inf/负值；
+  单张上限约 4000 万像素，Deep / 多 part EXR 给出明确中文提示。
+- **HDR/EXR 只读**：可查看、复制、右键转换格式（导出 SDR 的 JPG/PNG/WebP/…）；不提供旋转/裁剪/调整，
+  避免丢失高动态范围；图片信息显示“自动曝光/只读”说明。
+- 默认打开格式增至 35 种；HDR/EXR 在“更多格式 → HDR / 3D 渲染”里；既有用户保存的勾选保留。
+- 新增 `xingtu/hdr_formats.py`、`tests/test_hdr_formats.py`（10 项）与查看器 HDR 只读/转换测试；
+  测试总数 426；新增真实 HDRI 界面截图 `docs/screenshots/14_viewer_hdr_light.png`。
+- 依赖与体积：安装包解包约 256 MB（OpenImageIO 26.6 MB + 项目依赖的 Pillow/numpy 固定安装）；
+  安装包/绿色版相应增大，详见 `docs/verification.md`。
+
 ## 0.4.1 (2026-12-22)
 
 - **鼠标滚轮翻图**：查看大图时，滚轮向下 = 下一张，向上 = 上一张；到**最后一张继续向下**回到

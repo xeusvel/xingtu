@@ -281,12 +281,14 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(set(assoc.ALL_EXTENSIONS), set(expected))
         self.assertEqual(len(assoc.ALL_EXTENSIONS), len(set(assoc.ALL_EXTENSIONS)))
         self.assertEqual(len(assoc.ALL_EXTENSIONS), len(config.ALL_EXTENSIONS))
-        self.assertEqual(len(assoc.ALL_EXTENSIONS), 33)
+        self.assertEqual(len(assoc.ALL_EXTENSIONS), 35)
         self.assertIn(".jpe", assoc.ALL_EXTENSIONS)
         self.assertIn(".jfif", assoc.ALL_EXTENSIONS)
         self.assertIn(".psb", assoc.ALL_EXTENSIONS)
         self.assertIn(".dwg", assoc.ALL_EXTENSIONS)
         self.assertIn(".heic", assoc.ALL_EXTENSIONS)
+        self.assertIn(".hdr", assoc.ALL_EXTENSIONS)
+        self.assertIn(".exr", assoc.ALL_EXTENSIONS)
         self.assertEqual(assoc.ALL_EXTENSIONS[-1], ".pdf")
 
     def test_include_pdf_flag(self) -> None:
@@ -314,6 +316,8 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(assoc.progid_for_extension(".psd"), "XingTu.PSD")
         self.assertEqual(assoc.progid_for_extension(".psb"), "XingTu.PSD")
         self.assertEqual(assoc.progid_for_extension(".dwg"), "XingTu.Image")
+        self.assertEqual(assoc.progid_for_extension(".hdr"), "XingTu.Image")
+        self.assertEqual(assoc.progid_for_extension(".exr"), "XingTu.Image")
         self.assertEqual(assoc.progid_for_extension(".ai"), "XingTu.AI")
         self.assertEqual(assoc.progid_for_extension(".pdf"), "XingTu.PDF")
 

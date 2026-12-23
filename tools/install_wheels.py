@@ -31,6 +31,7 @@ PACKAGES = [
     ("rawpy", "0.28.0"),
     ("resvg-py", "0.5.0"),
     ("pycadkit", "0.5.8"),
+    ("OpenImageIO", "3.2.3.0"),
     ("attrs", None),
     ("PyInstaller", "6.22.3"),
     ("altgraph", None),
@@ -86,7 +87,10 @@ def wheel_score(filename: str) -> tuple[int, ...] | None:
 def choose_file(meta: dict, name: str) -> dict:
     version = meta["info"]["version"]
     candidates = []
-    for f in meta["releases"].get(version, []):
+    # The project endpoint has "releases"; the version-specific endpoint
+    # (/pypi/<name>/<version>/json) exposes the files under "urls" instead.
+    files = meta.get("releases", {}).get(version) or meta.get("urls", [])
+    for f in files:
         score = wheel_score(f["filename"])
         if score is not None:
             candidates.append((score, f))

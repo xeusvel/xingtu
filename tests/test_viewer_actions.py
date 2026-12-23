@@ -69,7 +69,7 @@ def setUpModule() -> None:  # noqa: N802
     photo.save(TMP_ROOT / "photo.png")
     for name in ("sample.pdf",):
         shutil.copy2(FIXTURES / name, TMP_ROOT / name)
-    for name in ("sample.psb", "sample_line.dwg", "sample_plan.dxf"):
+    for name in ("sample.psb", "sample_line.dwg", "sample_plan.dxf", "sample.hdr", "sample.exr"):
         shutil.copy2(FIXTURES / "extra" / name, TMP_ROOT / name)
     (TMP_ROOT / "vector.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240">'
@@ -183,7 +183,15 @@ class ViewerActionTests(unittest.TestCase):
     # -- theme -------------------------------------------------------------
     def test_viewer_opens_new_formats_without_error(self) -> None:
         viewer = self._make_viewer()
-        for name in ("sample.psb", "sample_line.dwg", "sample_plan.dxf", "vector.svg", "photo.heic"):
+        for name in (
+            "sample.psb",
+            "sample_line.dwg",
+            "sample_plan.dxf",
+            "sample.hdr",
+            "sample.exr",
+            "vector.svg",
+            "photo.heic",
+        ):
             if not (TMP_ROOT / name).is_file():
                 continue
             with self.subTest(name=name):
@@ -196,13 +204,73 @@ class ViewerActionTests(unittest.TestCase):
                 try:
                     self.assertTrue(actions["convert"].isEnabled(), name)
                     self.assertTrue(actions["copy"].isEnabled(), name)
-                    if name == "sample.psb":
+                    if name in ("sample.psb", "sample.hdr", "sample.exr"):
                         self.assertFalse(actions["crop"].isEnabled())
                     else:
                         self.assertTrue(actions["crop"].isEnabled())
                 finally:
                     menu.deleteLater()
         pump(0.05)
+
+    def test_hdr_exr_are_read_only_and_can_convert_to_sdr(self) -> None:
+        viewer = self._make_viewer()
+        captured: dict = {}
+
+        class FakeInfoDialog:
+            def __init__(self, parent, **kwargs):
+                captured.update(kwargs)
+
+            def exec(self):
+                return 1
+
+        for name in ("sample.hdr", "sample.exr"):
+            with self.subTest(name=name):
+                viewer.set_items(self.items, self._index_of(name))
+                self.assertTrue(wait_until(lambda: not viewer.is_loading(), 25), name)
+                self.assertFalse(viewer._has_error, name)
+                self.assertIsNotNone(viewer._info, name)
+                self.assertTrue(viewer._info.is_hdr, name)
+                # HDR/EXR are view-only: all rotate/crop/adjust controls are hidden.
+                self.assertFalse(viewer._rotate_left_btn.isVisible(), name)
+                self.assertFalse(viewer._rotate_right_btn.isVisible(), name)
+                self.assertFalse(viewer._crop_btn.isVisible(), name)
+                self.assertFalse(viewer._adjust_btn.isVisible(), name)
+                viewer._rotate(True)
+                self.assertEqual(viewer.rotation, 0, name)
+                emitted: list[str] = []
+                viewer.edit_requested.connect(emitted.append)
+                viewer._request_edit("crop")
+                self.assertEqual(emitted, [], name)
+                menu, actions = viewer._build_image_context_menu()
+                try:
+                    self.assertFalse(actions["crop"].isEnabled(), name)
+                    self.assertTrue(actions["convert"].isEnabled(), name)
+                    self.assertTrue(actions["copy"].isEnabled(), name)
+                    self.assertTrue(actions["info"].isEnabled(), name)
+                finally:
+                    menu.deleteLater()
+                captured.clear()
+                with mock.patch.object(viewer_module, "ImageInfoDialog", FakeInfoDialog):
+                    viewer._show_image_info()
+                rows = dict(captured["rows"])
+                self.assertIn("HDR", rows["显示"], name)
+                self.assertIn("只读", rows["编辑"], name)
+
+        # HDR/EXR conversion produces an ordinary SDR file and emits copy_saved.
+        viewer.set_items(self.items, self._index_of("sample.exr"))
+        self.assertTrue(wait_until(lambda: not viewer.is_loading(), 25))
+        saved: list[str] = []
+        viewer.copy_saved.connect(saved.append)
+        target = TMP_ROOT / "exr_converted.png"
+        with mock.patch.object(viewer_module, "ConvertDialog", self._fake_dialog("png")):
+            with mock.patch.object(
+                QFileDialog, "getSaveFileName", return_value=(str(target), "")
+            ):
+                viewer._convert_current_image()
+        self.assertTrue(target.is_file())
+        self.assertEqual(saved[-1], str(target))
+        with Image.open(target) as image:
+            self.assertGreater(image.width, 0)
 
     def test_viewer_canvas_follows_light_and_dark_theme(self) -> None:
         light = self._make_viewer()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = "星图"
 APP_NAME_EN = "XingTu"
-APP_VERSION = "0.4.1"
+APP_VERSION = "0.5.0"
 APP_TAGLINE = "把每一帧，收进星河"
 APP_ID = "XingTu"
 
@@ -35,6 +35,8 @@ IMAGE_EXTENSIONS = (
     ".heif",
     ".avif",
     ".jp2",
+    ".hdr",
+    ".exr",
     ".svg",
     ".svgz",
     ".cr2",
@@ -53,6 +55,7 @@ PDF_EXTENSIONS = (".pdf",)
 AI_EXTENSIONS = (".ai",)
 EXTRA_IMAGE_EXTENSIONS = (".tga", ".dds", ".heic", ".heif", ".avif", ".jp2", ".svg", ".svgz")
 RAW_EXTENSIONS = (".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2", ".raf")
+HDR_EXTENSIONS = (".hdr", ".exr")
 CAD_EXTENSIONS = (".dwg", ".dxf")
 ANIMATED_IMAGE_EXTENSIONS = (".gif", ".png", ".apng", ".webp")
 ALL_EXTENSIONS = (*IMAGE_EXTENSIONS, *PSD_EXTENSIONS, *AI_EXTENSIONS, *PDF_EXTENSIONS)
@@ -87,6 +90,8 @@ EXT_BADGES = {
     ".heif": "HEIF",
     ".avif": "AVIF",
     ".jp2": "JP2",
+    ".hdr": "HDR",
+    ".exr": "EXR",
     ".svg": "SVG",
     ".svgz": "SVGZ",
     ".cr2": "CR2",
@@ -107,8 +112,9 @@ EXT_BADGES = {
 
 # A friendly filter list for "open a single file" dialogs.
 OPEN_FILE_FILTER = (
-    "可查看的文件 (*.jpg *.jpeg *.jpe *.jfif *.png *.webp *.gif *.bmp *.tif *.tiff *.ico *.tga *.dds *.heic *.heif *.avif *.jp2 *.svg *.svgz *.cr2 *.cr3 *.nef *.arw *.dng *.orf *.rw2 *.raf *.psd *.psb *.pdf *.ai *.dwg *.dxf);;"
-    "图片 (*.jpg *.jpeg *.jpe *.jfif *.png *.webp *.gif *.bmp *.tif *.tiff *.ico *.tga *.dds *.heic *.heif *.avif *.jp2 *.svg *.svgz);;"
+    "可查看的文件 (*.jpg *.jpeg *.jpe *.jfif *.png *.webp *.gif *.bmp *.tif *.tiff *.ico *.tga *.dds *.heic *.heif *.avif *.jp2 *.hdr *.exr *.svg *.svgz *.cr2 *.cr3 *.nef *.arw *.dng *.orf *.rw2 *.raf *.psd *.psb *.pdf *.ai *.dwg *.dxf);;"
+    "图片 (*.jpg *.jpeg *.jpe *.jfif *.png *.webp *.gif *.bmp *.tif *.tiff *.ico *.tga *.dds *.heic *.heif *.avif *.jp2 *.hdr *.exr *.svg *.svgz);;"
+    "HDR / EXR (*.hdr *.exr);;"
     "相机 RAW (*.cr2 *.cr3 *.nef *.arw *.dng *.orf *.rw2 *.raf);;"
     "CAD 图纸 (*.dwg *.dxf);;"
     "PDF 文件 (*.pdf);;"
