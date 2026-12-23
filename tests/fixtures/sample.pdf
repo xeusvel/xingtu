@@ -1,0 +1,74 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R 9 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Rotate 0 /Resources << /Font << /F1 11 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 117 >>
+stream
+0.86275 0.15686 0.15686 rg 0 0 300 200 re f
+BT /F1 20 Tf 0.00000 0.00000 0.00000 rg 1 0 0 1 20 170 Tm (Page 1) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 210 297] /Rotate 0 /Resources << /Font << /F1 11 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 117 >>
+stream
+0.11765 0.58824 0.31373 rg 0 0 210 297 re f
+BT /F1 20 Tf 0.00000 0.00000 0.00000 rg 1 0 0 1 15 265 Tm (Page 2) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Rotate 0 /Resources << /Font << /F1 11 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 117 >>
+stream
+0.15686 0.31373 0.78431 rg 0 240 100 60 re f
+BT /F1 20 Tf 0.00000 0.00000 0.00000 rg 1 0 0 1 20 20 Tm (Page 3) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 180] /Rotate 90 /Resources << /Font << /F1 11 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 90 >>
+stream
+0.94118 0.47059 0.07843 rg 0 0 160 180 re f
+0.47059 0.15686 0.78431 rg 160 0 160 180 re f
+endstream
+endobj
+11 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+12 0 obj
+<< /Title (XingTu PDF fixture) /Creator (XingTu tests) /Producer (XingTu test fixture generator) >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000139 00000 n 
+0000000276 00000 n 
+0000000443 00000 n 
+0000000580 00000 n 
+0000000747 00000 n 
+0000000884 00000 n 
+0000001051 00000 n 
+0000001190 00000 n 
+0000001330 00000 n 
+0000001428 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R /Info 12 0 R >>
+startxref
+1544
+%%EOF

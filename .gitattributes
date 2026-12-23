@@ -1,0 +1,32 @@
+* text=auto
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bmp binary
+*.tif binary
+*.tiff binary
+*.psd binary
+*.psb binary
+*.pdf binary
+*.ai binary
+*.dwg binary
+*.dxf binary
+*.heic binary
+*.avif binary
+*.woff binary
+*.woff2 binary
+*.dll binary
+*.exe binary
+*.pyd binary
+
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.iss text eol=crlf
+*.md text eol=lf
+*.py text eol=lf
+*.txt text eol=lf

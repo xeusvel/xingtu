@@ -1,0 +1,11 @@
+%!PS-Adobe-3.0
+%%Creator: Adobe Illustrator(R) 29.0
+%%Title: Not PDF compatible fixture
+%%BoundingBox: 0 0 300 200
+%%Pages: 1
+%%EndComments
+%%Page: 1 1
+0 0.7 0.5 setrgbcolor
+0 0 300 200 rectfill
+showpage
+%%EOF

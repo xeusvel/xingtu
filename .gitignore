@@ -1,0 +1,59 @@
+# Python / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local pinned dependencies and wheel cache
+.deps/
+vendor/
+
+# Build outputs
+build/
+dist/
+release/
+*.spec
+tools/inno/
+
+# Local development / test / screenshot scratch
+artifacts/
+imagegen/
+tests/_tmp_*/
+tests/**/_tmp_*/
+docs/screenshots_v2/
+docs/qa/
+*.log
+*.tmp
+*.bgra
+*.ps1.bak
+
+# Internal development records / probes (not part of the public source tree)
+docs/verification.md
+docs/psd-performance-analysis.md
+shell_ext/logs/
+shell_ext/bin/
+tests/fixtures/editor/
+tests/fixtures/**/_*_out.txt
+tests/fixtures/animation/_smoke_*
+
+# Runtime / user data
+settings.json
+*.sqlite
+*.db
+.env
+*.pfx
+*.p12
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+secrets.*
+credentials.*
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store
