@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
+import tempfile
 from datetime import datetime
 from dataclasses import dataclass
 from functools import lru_cache
@@ -14,6 +16,7 @@ from PySide6.QtCore import (
     QEvent,
     QBuffer,
     QIODevice,
+    QMimeData,
     QObject,
     QPointF,
     QRunnable,
@@ -28,6 +31,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
+    QDrag,
     QImage,
     QKeySequence,
     QPainter,
@@ -254,6 +258,7 @@ class ImageCanvas(QWidget):
     zoom_changed = Signal()
     context_menu_requested = Signal(object)
     navigate_requested = Signal(int)  # +1 = next image, -1 = previous image
+    drag_out_requested = Signal()  # user dragged the picture toward another app
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -264,11 +269,16 @@ class ImageCanvas(QWidget):
         self._offset = QPointF(0.0, 0.0)
         self._dragging = False
         self._drag_last = QPointF()
+        self._drag_out_armed = False
+        self._drag_out_start = QPointF()
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumSize(220, 200)
+        self.setToolTip(
+            "适合窗口时直接按住图片拖到 Photoshop 等软件；放大后按住 Alt 拖动"
+        )
 
     # -- geometry -----------------------------------------------------------
     def _image_size(self) -> QSize:
@@ -349,6 +359,8 @@ class ImageCanvas(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         elif self._can_pan():
             self.setCursor(Qt.CursorShape.OpenHandCursor)
+        elif self.has_image():
+            self.setCursor(Qt.CursorShape.DragCopyCursor)
         else:
             self.setCursor(Qt.CursorShape.ArrowCursor)
 
@@ -356,6 +368,7 @@ class ImageCanvas(QWidget):
     def set_image(self, image: QImage, *, fit: bool = True) -> None:
         self._image = image
         self._dragging = False
+        self._drag_out_armed = False
         self._fit_mode = True if fit else False
         self._recompute_fit()
         if self._fit_mode or self._scale <= 0:
@@ -373,6 +386,7 @@ class ImageCanvas(QWidget):
         self._fit_scale = 1.0
         self._offset = QPointF(0.0, 0.0)
         self._dragging = False
+        self._drag_out_armed = False
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
 
@@ -388,6 +402,7 @@ class ImageCanvas(QWidget):
             return
         previous = self._image.size()
         self._image = image
+        self._drag_out_armed = False
         if image.size() != previous:
             self._recompute_fit()
             if self._fit_mode:
@@ -532,20 +547,33 @@ class ImageCanvas(QWidget):
         event.accept()
 
     def mousePressEvent(self, event):  # noqa: N802
-        if (
-            event.button() == Qt.MouseButton.LeftButton
-            and self.has_image()
-            and self._can_pan()
-        ):
+        if event.button() == Qt.MouseButton.LeftButton and self.has_image():
             self.setFocus()
-            self._dragging = True
-            self._drag_last = event.position()
-            self._update_cursor()
-            event.accept()
-            return
+            alt = bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+            if self._can_pan() and not alt:
+                # Zoomed-in: plain left drag keeps panning as before.
+                self._dragging = True
+                self._drag_last = event.position()
+                self._update_cursor()
+                event.accept()
+                return
+            if self._image_rect().contains(event.position()):
+                # Fit mode: left drag is free, so use it for drag-out.  When
+                # zoomed in, hold Alt to drag out instead of panning.
+                self._drag_out_armed = True
+                self._drag_out_start = event.position()
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):  # noqa: N802
+        if self._drag_out_armed and self.has_image():
+            distance = (event.position() - self._drag_out_start).manhattanLength()
+            if distance >= QApplication.startDragDistance():
+                self._drag_out_armed = False
+                self.drag_out_requested.emit()
+            event.accept()
+            return
         if self._dragging and self.has_image():
             delta = event.position() - self._drag_last
             self._drag_last = event.position()
@@ -557,11 +585,17 @@ class ImageCanvas(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
-            self._dragging = False
-            self._update_cursor()
-            event.accept()
-            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self._drag_out_armed:
+                self._drag_out_armed = False
+                self._update_cursor()
+                event.accept()
+                return
+            if self._dragging:
+                self._dragging = False
+                self._update_cursor()
+                event.accept()
+                return
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
@@ -707,6 +741,7 @@ class ViewerPage(QWidget):
         self._was_maximized = False
         self._show_filmstrip = bool(show_filmstrip)
         self._autoplay_animations = bool(autoplay_animations)
+        self._drag_temp_dir: Path | None = None
 
         # -- animation state (only set while the current item is animated) --
         self._anim_info: animation.AnimationInfo | None = None
@@ -890,6 +925,7 @@ class ViewerPage(QWidget):
         self._canvas = ImageCanvas(self._stage)
         self._canvas.context_menu_requested.connect(self._show_image_context_menu)
         self._canvas.navigate_requested.connect(self._on_canvas_wheel)
+        self._canvas.drag_out_requested.connect(self._start_drag_out)
         stage_layout.addWidget(self._canvas)
         self._overlay = _StageOverlay(self._stage)
         self._overlay.retry_requested.connect(self._load_current)
@@ -1148,6 +1184,8 @@ class ViewerPage(QWidget):
             ("Shift+R", lambda: self._rotate(False)),
             ("Ctrl+S", self._save_rotation_copy),
             ("Ctrl+C", self._copy_current_image),
+            ("Ctrl+Return", self._reveal_current),
+            ("Ctrl+Enter", self._reveal_current),
         ]
         self._shortcuts: list[QShortcut] = []
         for key, slot in bindings:
@@ -1250,6 +1288,9 @@ class ViewerPage(QWidget):
         self._release_animation()
         self._anim_pool.clear()
         self._filmstrip.shutdown()
+        if self._drag_temp_dir is not None:
+            shutil.rmtree(self._drag_temp_dir, ignore_errors=True)
+            self._drag_temp_dir = None
 
     def wait_for_background_tasks(self, timeout_ms: int = 3000) -> bool:
         """Wait for loader threads to finish (tests / clean teardown)."""
@@ -1539,12 +1580,25 @@ class ViewerPage(QWidget):
     def _request_back(self) -> None:
         if not self._confirm_discard_rotation():
             return
+        # Confirmed discard: clear the pending rotation so closing the window
+        # (single-file quick view) does not ask a second time in closeEvent.
+        self._rotation = 0
         if self._is_fullscreen:
             self._set_fullscreen(False)
         # Stop the timer and release the decoded frames; the next visit goes
         # through set_items() and reloads the animation from scratch.
         self._release_animation()
         self.back_requested.emit()
+
+    def set_back_mode(self, single_file: bool) -> None:
+        """Show "退出" for quick single-file views, "返回" for the library."""
+
+        if single_file:
+            self._back_btn.setText("退出")
+            self._back_btn.setToolTip("退出星图 (Esc)")
+        else:
+            self._back_btn.setText("返回")
+            self._back_btn.setToolTip("返回文件夹 (Esc)")
 
     def _on_escape(self) -> None:
         if self._is_fullscreen:
@@ -1902,6 +1956,73 @@ class ViewerPage(QWidget):
                 "没有找到能打开这个文件的默认程序。",
             )
 
+    def _reveal_current(self) -> None:
+        item = self.current_item()
+        if item is not None:
+            self.reveal_requested.emit(item)
+
+    def _write_drag_temp_png(self, item: MediaItem, image: QImage) -> Path | None:
+        """Write the current (possibly rotated) view for apps that need a file."""
+
+        try:
+            if self._drag_temp_dir is None:
+                self._drag_temp_dir = Path(tempfile.mkdtemp(prefix="xingtu-drag-"))
+            stem = (item.path.stem or "image")[:80].strip(" .") or "image"
+            target = self._drag_temp_dir / f"{stem}-preview.png"
+            if image.save(str(target), "PNG") and target.is_file():
+                return target
+        except Exception:  # noqa: BLE001
+            return None
+        return None
+
+    def _build_drag_mime_data(self) -> QMimeData | None:
+        """The file URL + image bitmap for dragging out to Photoshop and friends.
+
+        Unmodified files are handed over as the original path so Photoshop can
+        open them natively (layers, RAW, EXR, ...).  If the viewer has an
+        unsaved rotation, a temporary PNG of the current display is used so
+        the receiving app sees exactly what is on screen.
+        """
+
+        item = self.current_item()
+        image = self._canvas.image()
+        if item is None or image.isNull() or self._loading or self._has_error:
+            return None
+        mime = QMimeData()
+        drop_path: Path | None = None
+        if self._rotation % 360 == 0 and item.path.is_file():
+            drop_path = item.path
+        else:
+            drop_path = self._write_drag_temp_png(item, image)
+        if drop_path is not None:
+            mime.setUrls([QUrl.fromLocalFile(str(drop_path))])
+            mime.setText(str(drop_path))
+        mime.setImageData(image)
+        return mime
+
+    def _start_drag_out(self) -> None:
+        """Start an OLE drag with the currently displayed picture."""
+
+        mime = self._build_drag_mime_data()
+        if mime is None:
+            return
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        image = self._canvas.image()
+        if not image.isNull():
+            pixmap = QPixmap.fromImage(image)
+            if not pixmap.isNull():
+                if pixmap.width() > 180 or pixmap.height() > 140:
+                    pixmap = pixmap.scaled(
+                        180,
+                        140,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                drag.setPixmap(pixmap)
+                drag.setHotSpot(pixmap.rect().center())
+        drag.exec(Qt.DropAction.CopyAction)
+
     # -- image context menu, clipboard, conversion, information -------------
     def _build_image_context_menu(self):
         item = self.current_item()
@@ -1921,7 +2042,7 @@ class ViewerPage(QWidget):
         )
         menu = QMenu(self)
         reveal_action = menu.addAction(
-            icons.icon("folder-open", theme.TEXT_2, 17), "打开图片所在位置"
+            icons.icon("folder-open", theme.TEXT_2, 17), "打开图片所在位置\tCtrl+Enter"
         )
         menu.addSeparator()
         convert_action = menu.addAction(

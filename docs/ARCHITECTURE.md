@@ -31,14 +31,14 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 
 | 部分 | 文件数 | 约行数 |
 | --- | ---: | ---: |
-| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.22 万行） | 30 | 18,833 |
-| Python 工具（`tools/`） | 13 | 1,659 |
-| Python 测试（`tests/`） | 17 | 11,263 |
+| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.24 万行） | 30 | 18,978 |
+| Python 工具（`tools/`） | 13 | 1,671 |
+| Python 测试（`tests/`） | 17 | 11,494 |
 | C#（`shell_ext/src/`） | 4 | 1,961 |
 | PowerShell 脚本 | 4 | 405 |
 | Inno Setup 脚本 | 1 | 163 |
 
-测试共 **426 项**（15 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
+测试共 **433 项**（15 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
 
 ### 整体分层
 
@@ -97,7 +97,21 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 - 单张上限 40 MP（保护内存；8K equirect 33.5 MP 仍可读）；Deep EXR 给出明确不支持提示。
 - HDR/EXR 的 `MediaItem.is_hdr` 为真、`editable` 为假；查看器隐藏旋转/裁剪/调整按钮与右键“裁剪”，
   `_rotate/_request_edit/_save_rotation_copy` 也拒绝执行；右键“转换格式/复制图片/图片信息”仍可用。
-  这样不会把浮点高动态范围在编辑/保存 SDR 时悄悄丢掉。
+这样不会把浮点高动态范围在编辑/保存 SDR 时悄悄丢掉。
+
+### 单张快速查看、定位与拖出
+
+- `MainWindow._single_file_mode` 标记查看器是否来自单张文件（`open_target` / `_open_single_file` /
+  拖入单文件 / 第二实例传文件）。“返回”按钮和 `Esc` 在单张模式下关闭主窗口；从文件夹网格进入时
+  仍回网格并选中当前项。`_rebuild_for_theme` 会保留该模式，`ViewerPage.set_back_mode` 同步按钮
+  文案（“退出” / “返回”）和 tooltip。`_request_back` 在用户确认放弃旋转后清零 `_rotation`，
+  避免 `closeEvent` 二次询问。
+- 快捷键：`Ctrl+Return`（主键盘）与 `Ctrl+Enter`（小键盘）都触发 `_reveal_current`，发出
+  `reveal_requested(item)`；右键菜单的同一动作显示 `Ctrl+Enter`。
+- 拖出：`ImageCanvas` 在**适合窗口**时把左键按下/移动转为 `drag_out_requested`；放大到可平移时
+  普通左键仍平移，`Alt`+左键才拖出。`ViewerPage._build_drag_mime_data` 用原文件 URL（旋转未保存时
+  写当前画面的临时 PNG 到 `%TEMP%/xingtu-drag-*`）并附带当前 `QImage` 位图；`_start_drag_out` 用
+  `QDrag.exec(CopyAction)` 交给 OLE / Photoshop 等软件，并设置缩略拖影。`shutdown()` 清理临时目录。
 
 ### 编辑/转换/批量
 
@@ -159,7 +173,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 | `xingtu/ui/main_window.py` | 主窗口：侧边栏、内容栈、文件夹页、设置入口、查看器切换、单实例目标打开、主题重建 `_rebuild_for_theme` |
 | `xingtu/ui/welcome.py` | 欢迎页与自绘黑白插画 |
 | `xingtu/ui/gallery.py` | 缩略图网格、异步缩略图加载、搜索/排序、右键菜单、批量选择 |
-| `xingtu/ui/viewer.py` | 查看器：`ImageCanvas` 自绘（缩放/平移/旋转/棋盘格）、顶部栏、底栏、动图控制条、底部缩略图条、右键菜单、复制/转换/信息、滚轮翻图、快捷键 |
+| `xingtu/ui/viewer.py` | 查看器：`ImageCanvas` 自绘（缩放/平移/旋转/棋盘格/拖出）、顶部栏、底栏、动图控制条、底部缩略图条、右键菜单、复制/转换/信息、滚轮翻图、快捷键（含 `Ctrl+Enter`） |
 | `xingtu/ui/filmstrip.py` | 底部水平缩略图条；异步缩略图、当前项高亮、自动滚动、滚轮横向滚动 |
 | `xingtu/ui/crop_dialog.py` / `adjust_dialog.py` / `batch_dialog.py` | 裁剪、调整/压缩、批量处理对话框 |
 | `xingtu/ui/settings_dialog.py` | 卡片式设置：外观、浏览、默认打开格式（含“更多格式”折叠）、资源管理器缩略图（UAC 入口）、存储、关于 |

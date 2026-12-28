@@ -459,17 +459,19 @@ class MainWindowTests(UITestCase):
         self.assertEqual(window._gallery.model().rowCount(), 0)
         self.assertFalse(window._batch_btn.isEnabled())
 
-    def test_open_single_file_back_and_rotate_save_refreshes(self) -> None:
+    def test_gallery_viewer_back_rotate_save_refreshes(self) -> None:
         window = self._new_window()
         folder = self.fresh_folder()
         self.assertTrue(window.open_folder(folder))
         pump(0.3)
         alpha = next(item for item in window._visible_items if item.name == "alpha.jpg")
-        self.assertTrue(window._open_single_file(alpha.path))
+        window._open_viewer_for_item(alpha)
         self.assertTrue(wait_until(lambda: not window._viewer.is_loading(), 20))
         self.assertIs(window._root_stack.currentWidget(), window._viewer)
         self.assertEqual(window._viewer.current_item().name, "alpha.jpg")
         self.assertEqual(window.windowTitle(), "alpha.jpg — 星图")
+        self.assertFalse(window._single_file_mode)
+        self.assertEqual(window._viewer._back_btn.text(), "返回")
 
         # Rotate and save a copy through the viewer; the main window rescans and
         # displays the new copy, selected in the gallery when we go back.
@@ -522,7 +524,8 @@ class MainWindowTests(UITestCase):
         folder = self.fresh_folder()
         self.assertTrue(window.open_folder(folder))
         pump(0.4)
-        self.assertTrue(window._open_single_file(folder / "alpha.jpg"))
+        alpha = next(item for item in window._visible_items if item.name == "alpha.jpg")
+        window._open_viewer_for_item(alpha)
         self.assertTrue(wait_until(lambda: not window._viewer.is_loading(), 20))
         pump(0.2)
         viewer = window._viewer
@@ -559,6 +562,35 @@ class MainWindowTests(UITestCase):
         pump(0.15)
         self.assertIs(window._root_stack.currentWidget(), window._viewer)
         self.assertEqual(window._viewer.current_item().name, "alpha.jpg")
+        self.assertTrue(window._single_file_mode)
+
+    def test_single_file_back_exits_instead_of_returning_to_library(self) -> None:
+        window = self._new_window()
+        folder = self.fresh_folder()
+        self.assertTrue(window._open_single_file(folder / "alpha.jpg"))
+        self.assertTrue(wait_until(lambda: not window._viewer.is_loading(), 20))
+        pump(0.2)
+        self.assertTrue(window._single_file_mode)
+        self.assertEqual(window._viewer._back_btn.text(), "退出")
+        self.assertIn("退出星图", window._viewer._back_btn.toolTip())
+        window._on_viewer_back()
+        pump(0.25)
+        self.assertFalse(window.isVisible(), "single-file back should close the app")
+
+    def test_single_file_back_with_unsaved_rotation_prompts_once(self) -> None:
+        window = self._new_window()
+        folder = self.fresh_folder()
+        self.assertTrue(window._open_single_file(folder / "alpha.jpg"))
+        self.assertTrue(wait_until(lambda: not window._viewer.is_loading(), 20))
+        pump(0.2)
+        viewer = window._viewer
+        viewer._rotate(True)
+        asked: list[int] = []
+        viewer._confirm_discard_rotation = lambda: (asked.append(1), True)[1]
+        viewer._request_back()
+        pump(0.25)
+        self.assertEqual(asked, [1], "closing after confirming discard must not ask again")
+        self.assertFalse(window.isVisible())
 
     def test_closing_with_unsaved_rotation_asks_first(self) -> None:
         window = self._new_window()

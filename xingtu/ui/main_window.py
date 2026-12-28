@@ -120,6 +120,10 @@ class MainWindow(QMainWindow):
         self._store = SettingsStore()
         self._settings: AppSettings = self._store.load()
         self._folder: Path | None = None
+        # True while the viewer was entered from a single file (Explorer,
+        # "打开一张图片", drag-drop or second-instance file).  Going back in
+        # that mode exits XingTu instead of revealing the folder library.
+        self._single_file_mode = False
         self._all_items: list[MediaItem] = []
         self._visible_items: list[MediaItem] = []
         self._filter_text = ""
@@ -575,6 +579,7 @@ class MainWindow(QMainWindow):
 
         app = QApplication.instance()
         viewer_open = self._root_stack.currentWidget() is self._viewer
+        single_file = self._single_file_mode
         viewer_item = self._viewer.current_item() if viewer_open else None
         viewer_path = str(viewer_item.path) if viewer_item is not None else None
         self._save_settings()
@@ -594,6 +599,7 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 - cosmetic
             pass
         if viewer_path is not None:
+            new_window._set_single_file_mode(single_file)
             new_window._open_viewer_by_path(viewer_path)
         self.hide()
         self.deleteLater()
@@ -630,16 +636,24 @@ class MainWindow(QMainWindow):
     # --------------------------------------------------------- page switching
     def _show_welcome(self) -> None:
         self._viewer.exit_fullscreen()
+        self._set_single_file_mode(False)
         self._root_stack.setCurrentWidget(self._shell)
         self._content_stack.setCurrentWidget(self._welcome_page)
         self._update_window_title()
 
     def _show_folder_page(self) -> None:
         self._viewer.exit_fullscreen()
+        self._set_single_file_mode(False)
         self._root_stack.setCurrentWidget(self._shell)
         self._content_stack.setCurrentWidget(self._folder_page)
         self._update_window_title()
         QTimer.singleShot(0, self._focus_library)
+
+    def _set_single_file_mode(self, enabled: bool) -> None:
+        """Remember whether the viewer is a quick single-file view."""
+
+        self._single_file_mode = bool(enabled)
+        self._viewer.set_back_mode(self._single_file_mode)
 
     def _focus_library(self) -> None:
         if (
@@ -684,6 +698,7 @@ class MainWindow(QMainWindow):
         select_path: str | os.PathLike[str] | None = None,
         open_viewer: bool = False,
         clear_filter: bool = True,
+        single_file: bool = False,
     ) -> bool:
         folder = Path(path).expanduser()
         if not folder.is_dir():
@@ -695,6 +710,8 @@ class MainWindow(QMainWindow):
         if not ok:
             return False
         self._show_folder_page()
+        # _show_folder_page resets quick-view; re-apply for single-file opens.
+        self._set_single_file_mode(single_file)
         if select_path is not None:
             self._gallery.select_path(select_path)
         if open_viewer:
@@ -1002,10 +1019,12 @@ class MainWindow(QMainWindow):
             push_history=True,
             select_path=file_path,
             open_viewer=True,
+            single_file=True,
         )
 
     # --------------------------------------------------------- viewer
     def _open_viewer_for_item(self, item: MediaItem) -> None:
+        self._set_single_file_mode(False)
         for index, candidate in enumerate(self._visible_items):
             if _same_path(candidate.path, item.path):
                 self._open_viewer_at(index)
@@ -1028,6 +1047,11 @@ class MainWindow(QMainWindow):
 
     def _on_viewer_back(self) -> None:
         self._viewer.exit_fullscreen()
+        if self._single_file_mode:
+            # Single-file quick view: leaving the viewer exits the app instead
+            # of dropping the user into the folder library behind it.
+            self.close()
+            return
         item = self._viewer.current_item()
         path = item.path if item is not None else None
         self._root_stack.setCurrentWidget(self._shell)

@@ -1,8 +1,8 @@
-﻿; 星图看图 — Windows installer script (Inno Setup 6.7+)
+; 星图看图 — Windows installer script (Inno Setup 6.7+)
 ; Build with: tools\build_installer.ps1
 
 #define MyAppName "星图"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.6.0"
 #define MyAppPublisher "星图"
 #define MyAppExeName "XingTu.exe"
 
@@ -43,7 +43,7 @@ SetupLogging=yes
 ; build is not uninstallable; production builds keep Inno's normal uninstaller.
 Uninstallable=no
 #endif
-VersionInfoVersion=0.5.0.0
+VersionInfoVersion=0.6.0.0
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
 VersionInfoDescription=星图安装程序

@@ -16,8 +16,8 @@ for _extra in (ROOT, ROOT / ".deps"):
         sys.path.insert(0, str(_extra))
 
 from PIL import Image, ImageDraw  # noqa: E402
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QWheelEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QImage, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog  # noqa: E402
 
@@ -57,6 +57,33 @@ def wait_until(predicate, timeout: float = 15.0) -> bool:
             pass
         time.sleep(0.01)
     return bool(predicate())
+
+
+class _FakeDrag:
+    """Capture QDrag setup without entering a native OLE drag loop in tests."""
+
+    instances: list["_FakeDrag"] = []
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.mime = None
+        self.pixmap = None
+        self.hotspot = None
+        self.action = None
+        _FakeDrag.instances.append(self)
+
+    def setMimeData(self, mime):  # noqa: N802
+        self.mime = mime
+
+    def setPixmap(self, pixmap):  # noqa: N802
+        self.pixmap = pixmap
+
+    def setHotSpot(self, point):  # noqa: N802
+        self.hotspot = point
+
+    def exec(self, action):  # noqa: N802
+        self.action = action
+        return action
 
 
 def setUpModule() -> None:  # noqa: N802
@@ -322,7 +349,9 @@ class ViewerActionTests(unittest.TestCase):
         menu, actions = viewer._build_image_context_menu()
         try:
             texts = [action.text() for action in menu.actions() if not action.isSeparator()]
-            self.assertIn("打开图片所在位置", texts)
+            reveal_texts = [t for t in texts if t.startswith("打开图片所在位置")]
+            self.assertEqual(len(reveal_texts), 1)
+            self.assertIn("Ctrl+Enter", reveal_texts[0])
             self.assertIn("转换格式…", texts)
             self.assertIn("裁剪", texts)
             self.assertTrue(any(t.startswith("复制图片") and "Ctrl+C" in t for t in texts))
@@ -617,6 +646,176 @@ class ViewerActionTests(unittest.TestCase):
         finally:
             dialog.deleteLater()
             QApplication.clipboard().clear()
+
+    # -- Ctrl+Enter reveal and drag-out -----------------------------------
+    def test_ctrl_enter_reveals_current_file(self) -> None:
+        viewer = self._make_viewer()
+        self._open(viewer, "photo.png")
+        revealed: list[object] = []
+        viewer.reveal_requested.connect(revealed.append)
+        viewer.activateWindow()
+        viewer._canvas.setFocus(Qt.FocusReason.OtherFocusReason)
+        pump(0.05)
+        QTest.keyClick(
+            viewer._canvas, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier
+        )
+        pump(0.1)
+        self.assertEqual(len(revealed), 1)
+        self.assertEqual(revealed[0].name, "photo.png")
+        QTest.keyClick(
+            viewer._canvas, Qt.Key.Key_Enter, Qt.KeyboardModifier.ControlModifier
+        )
+        pump(0.1)
+        self.assertEqual(len(revealed), 2, "numpad Ctrl+Enter should work too")
+
+    def test_drag_out_uses_original_file_and_image_bitmap(self) -> None:
+        viewer = self._make_viewer()
+        self._open(viewer, "photo.png")
+        mime = viewer._build_drag_mime_data()
+        self.assertIsNotNone(mime)
+        self.assertTrue(mime.hasUrls())
+        self.assertEqual(len(mime.urls()), 1)
+        self.assertEqual(
+            Path(mime.urls()[0].toLocalFile()).resolve(),
+            (TMP_ROOT / "photo.png").resolve(),
+        )
+        self.assertTrue(mime.hasImage())
+        self.assertTrue(mime.hasText())
+
+    def test_drag_out_after_rotation_uses_temp_png_and_cleans_up(self) -> None:
+        viewer = self._make_viewer()
+        self._open(viewer, "photo.png")
+        viewer._rotate(True)
+        pump(0.05)
+        mime = viewer._build_drag_mime_data()
+        self.assertIsNotNone(mime)
+        url = mime.urls()[0].toLocalFile()
+        temp_path = Path(url)
+        self.assertNotEqual(temp_path, (TMP_ROOT / "photo.png").resolve())
+        self.assertTrue(temp_path.is_file(), "rotated drag-out should create a preview PNG")
+        preview = QImage(str(temp_path))
+        self.assertEqual((preview.width(), preview.height()), (420, 640))
+        temp_dir = temp_path.parent
+        viewer.shutdown()
+        self.assertFalse(temp_dir.exists(), "drag preview temp file should be cleaned up")
+
+    def _send_mouse(
+        self,
+        canvas,
+        kind: QEvent.Type,
+        pos: QPointF,
+        button: Qt.MouseButton,
+        buttons: Qt.MouseButton,
+        modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier,
+    ) -> None:
+        event = QMouseEvent(kind, pos, pos, button, buttons, modifiers)
+        QApplication.sendEvent(canvas, event)
+        pump(0.03)
+
+    def test_fit_mode_left_drag_starts_drag_out(self) -> None:
+        viewer = self._make_viewer()
+        self._open(viewer, "photo.png")
+        canvas = viewer._canvas
+        self.assertFalse(canvas._can_pan(), "fixture must start in fit mode")
+        pos = QPointF(canvas.width() / 2.0, canvas.height() / 2.0)
+        _FakeDrag.instances.clear()
+        with mock.patch.object(viewer_module, "QDrag", _FakeDrag):
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonPress,
+                pos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseMove,
+                QPointF(pos.x() + 20, pos.y()),
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonRelease,
+                QPointF(pos.x() + 20, pos.y()),
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.NoButton,
+            )
+        self.assertEqual(len(_FakeDrag.instances), 1)
+        drag = _FakeDrag.instances[0]
+        self.assertEqual(drag.action, Qt.DropAction.CopyAction)
+        self.assertIsNotNone(drag.mime)
+        self.assertEqual(
+            Path(drag.mime.urls()[0].toLocalFile()).resolve(),
+            (TMP_ROOT / "photo.png").resolve(),
+        )
+        self.assertIsNotNone(drag.pixmap)
+        self.assertIsNotNone(drag.hotspot)
+
+    def test_zoomed_drag_still_pans_and_alt_drag_starts_drag_out(self) -> None:
+        viewer = self._make_viewer()
+        self._open(viewer, "photo.png")
+        canvas = viewer._canvas
+        for _ in range(5):
+            if canvas._can_pan():
+                break
+            viewer._zoom_in()
+            pump(0.03)
+        self.assertTrue(canvas._can_pan())
+        pos = QPointF(canvas.width() / 2.0, canvas.height() / 2.0)
+        moved = QPointF(pos.x(), pos.y() + 24)
+        before = QPointF(canvas._offset)
+        _FakeDrag.instances.clear()
+        with mock.patch.object(viewer_module, "QDrag", _FakeDrag):
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonPress,
+                pos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseMove,
+                moved,
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonRelease,
+                moved,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.NoButton,
+            )
+            self.assertEqual(len(_FakeDrag.instances), 0, "plain drag must still pan")
+            self.assertNotEqual(canvas._offset, before)
+
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonPress,
+                pos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.AltModifier,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseMove,
+                moved,
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.AltModifier,
+            )
+            self._send_mouse(
+                canvas,
+                QEvent.Type.MouseButtonRelease,
+                moved,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.AltModifier,
+            )
+            self.assertEqual(len(_FakeDrag.instances), 1, "Alt+drag should start drag-out")
 
 
 if __name__ == "__main__":

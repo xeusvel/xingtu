@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$SkipClean
 )
 
@@ -50,6 +50,9 @@ $argsList = @(
     '--collect-all', 'cadkit',
     '--hidden-import', 'OpenImageIO',
     '--collect-all', 'OpenImageIO',
+    # pypdfium2 optionally integrates with OpenCV when it happens to be
+    # installed; XingTu does not use cv2, so never bundle its ~125 MB runtime.
+    '--exclude-module', 'cv2',
     (Join-Path $root 'run_xingtu.py')
 )
 if (-not $SkipClean) {
