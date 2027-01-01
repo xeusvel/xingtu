@@ -33,6 +33,7 @@ from PySide6.QtGui import (
     QDesktopServices,
     QDrag,
     QImage,
+    QIntValidator,
     QKeySequence,
     QPainter,
     QPixmap,
@@ -45,6 +46,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QMenu,
     QPushButton,
@@ -70,6 +72,7 @@ from .widgets import (
 )
 
 PDF_RENDER_MAX_SIDE = 2800
+PDF_SLIDER_DEBOUNCE_MS = 140
 ANIM_MAX_SIDE = animation.DEFAULT_MAX_SIDE
 ANIM_MAX_FRAMES = animation.DEFAULT_MAX_FRAMES
 _LIMITED_LOAD_EXTS = frozenset(
@@ -759,6 +762,7 @@ class ViewerPage(QWidget):
         self._anim_error = ""
         self._anim_generation = 0
         self._anim_syncing_slider = False
+        self._pdf_page_syncing = False
 
         self._signals = _LoadSignals(self)
         self._signals.finished.connect(
@@ -776,6 +780,10 @@ class ViewerPage(QWidget):
         self._anim_timer = QTimer(self)
         self._anim_timer.setSingleShot(True)
         self._anim_timer.timeout.connect(self._on_anim_timer_timeout)
+        self._pdf_slider_timer = QTimer(self)
+        self._pdf_slider_timer.setSingleShot(True)
+        self._pdf_slider_timer.setInterval(PDF_SLIDER_DEBOUNCE_MS)
+        self._pdf_slider_timer.timeout.connect(self._commit_pdf_slider)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -786,6 +794,8 @@ class ViewerPage(QWidget):
         root.addWidget(self._build_stage(), 1)
         self._anim_bar = self._build_animation_bar()
         root.addWidget(self._anim_bar)
+        self._pdf_page_bar = self._build_pdf_page_bar()
+        root.addWidget(self._pdf_page_bar)
         self._filmstrip = FilmstripWidget(self)
         self._filmstrip.activated.connect(self._on_filmstrip_activated)
         root.addWidget(self._filmstrip)
@@ -983,29 +993,6 @@ class ViewerPage(QWidget):
         h.addWidget(pill)
         h.addStretch(1)
 
-        self._page_prev_btn = make_tool_button(
-            "chevron-left", "上一页 (PageUp)", variant="dark", size=36, icon_size=20
-        )
-        self._page_prev_btn.clicked.connect(lambda: self._go_page(-1))
-        self._page_label = QLabel("1 / 1", pill)
-        self._page_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._page_label.setMinimumWidth(44)
-        self._page_label.setStyleSheet(
-            f"color: {theme.CANVAS_MUTED}; font-size: 12px; font-weight: 600; background: transparent;"
-        )
-        self._page_next_btn = make_tool_button(
-            "chevron-right", "下一页 (PageDown)", variant="dark", size=36, icon_size=20
-        )
-        self._page_next_btn.clicked.connect(lambda: self._go_page(1))
-        self._page_sep = self._separator()
-        for widget in (
-            self._page_prev_btn,
-            self._page_label,
-            self._page_next_btn,
-            self._page_sep,
-        ):
-            pill_layout.addWidget(widget)
-
         self._fit_btn = make_tool_button(
             "fit", "适合窗口 (0)", variant="dark", size=36, icon_size=20
         )
@@ -1083,6 +1070,129 @@ class ViewerPage(QWidget):
         pill_layout.addWidget(self._fullscreen_btn)
 
         self._pill = pill
+        return wrap
+
+    def _build_pdf_page_bar(self) -> QWidget:
+        """PDF transport bar: prev/next, page slider and a manual page input."""
+
+        wrap = QWidget(self)
+        wrap.setObjectName("pdfPageBarWrap")
+        wrap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        outer = QHBoxLayout(wrap)
+        outer.setContentsMargins(16, 4, 16, 6)
+        outer.setSpacing(0)
+        outer.addStretch(1)
+
+        pill = QFrame(wrap)
+        pill.setObjectName("pdfPageBar")
+        pill.setStyleSheet(
+            "QFrame#pdfPageBar { "
+            f"background-color: {theme.CANVAS_BAR}; "
+            f"border: 1px solid {theme.CANVAS_BORDER}; "
+            "border-radius: 19px; }"
+        )
+        layout = QHBoxLayout(pill)
+        layout.setContentsMargins(8, 4, 14, 4)
+        layout.setSpacing(8)
+
+        self._page_prev_btn = make_tool_button(
+            "chevron-left",
+            "上一页 (PageUp)",
+            variant="dark",
+            size=34,
+            icon_size=18,
+            parent=pill,
+        )
+        self._page_prev_btn.clicked.connect(lambda: self._go_page(-1))
+        self._page_next_btn = make_tool_button(
+            "chevron-right",
+            "下一页 (PageDown)",
+            variant="dark",
+            size=34,
+            icon_size=18,
+            parent=pill,
+        )
+        self._page_next_btn.clicked.connect(lambda: self._go_page(1))
+
+        self._pdf_slider = QSlider(Qt.Orientation.Horizontal, pill)
+        self._pdf_slider.setObjectName("pdfPageSlider")
+        self._pdf_slider.setFixedWidth(300)
+        self._pdf_slider.setFixedHeight(24)
+        self._pdf_slider.setRange(0, 0)
+        self._pdf_slider.setSingleStep(1)
+        self._pdf_slider.setPageStep(1)
+        self._pdf_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._pdf_slider.setAccessibleName("PDF 页码")
+        self._pdf_slider.setToolTip("拖动滑块选择页码；右侧可直接输入页码后按 Enter 跳转")
+        self._pdf_slider.setStyleSheet(
+            "QSlider::groove:horizontal { height: 4px; border-radius: 2px; "
+            f"background: {theme.CANVAS_BORDER}; }}"
+            "QSlider::sub-page:horizontal { border-radius: 2px; "
+            f"background: {theme.ACCENT}; }}"
+            "QSlider::handle:horizontal { width: 12px; height: 12px; "
+            "margin: -5px 0; border-radius: 7px; "
+            f"background: {theme.CANVAS_TEXT}; border: 2px solid {theme.ACCENT}; }}"
+            "QSlider::handle:horizontal:hover { "
+            f"background: {theme.ACCENT}; border-color: {theme.CANVAS_TEXT}; }}"
+            "QSlider::handle:horizontal:disabled { "
+            f"background: {theme.CANVAS_DIM}; border-color: {theme.CANVAS_BORDER}; }}"
+            "QSlider::sub-page:horizontal:disabled { "
+            f"background: {theme.CANVAS_BORDER}; }}"
+        )
+        self._pdf_slider.valueChanged.connect(self._on_pdf_slider_changed)
+        self._pdf_slider.sliderReleased.connect(self._on_pdf_slider_released)
+
+        page_prefix = QLabel("第", pill)
+        page_prefix.setStyleSheet(
+            f"color: {theme.CANVAS_MUTED}; font-size: 12px; background: transparent;"
+        )
+        self._pdf_page_input = QLineEdit(pill)
+        self._pdf_page_input.setObjectName("pdfPageInput")
+        self._pdf_page_input.setProperty("role", "dark")
+        self._pdf_page_input.setFixedWidth(48)
+        self._pdf_page_input.setFixedHeight(28)
+        self._pdf_page_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._pdf_page_input.setAccessibleName("PDF 页码输入")
+        self._pdf_page_input.setToolTip(
+            "输入页码后按 Enter 跳转；超出范围会自动取最近的有效页"
+        )
+        self._pdf_page_input.setMaxLength(6)
+        # Allow typing an out-of-range page and clamp it on commit, so the
+        # field never silently swallows the user's number mid-entry.
+        self._pdf_page_validator = QIntValidator(1, 999999, self)
+        self._pdf_page_input.setValidator(self._pdf_page_validator)
+        self._pdf_page_input.setText("1")
+        self._pdf_page_input.setStyleSheet(
+            "QLineEdit#pdfPageInput { min-height: 26px; max-height: 26px; padding: 0 4px; "
+            "border-radius: 8px; font-weight: 700; "
+            f"border: 1px solid {theme.CANVAS_BORDER}; }}"
+            "QLineEdit#pdfPageInput:focus { "
+            f"border: 1px solid {theme.ACCENT}; }}"
+        )
+        self._pdf_page_input.returnPressed.connect(self._on_pdf_page_input_committed)
+        self._pdf_page_input.editingFinished.connect(self._on_pdf_page_input_committed)
+
+        self._page_label = QLabel("/ 1 页", pill)
+        self._page_label.setObjectName("pdfPageTotal")
+        self._page_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._page_label.setMinimumWidth(52)
+        self._page_label.setStyleSheet(
+            f"color: {theme.CANVAS_MUTED}; font-size: 12px; background: transparent;"
+        )
+
+        layout.addWidget(self._page_prev_btn)
+        layout.addWidget(self._pdf_slider)
+        layout.addWidget(self._page_next_btn)
+        layout.addSpacing(4)
+        layout.addWidget(page_prefix)
+        layout.addWidget(self._pdf_page_input)
+        layout.addWidget(self._page_label)
+        outer.addWidget(pill)
+        outer.addStretch(1)
+        self._pdf_pill = pill
+        wrap.hide()
         return wrap
 
     def _build_animation_bar(self) -> QWidget:
@@ -1253,6 +1363,7 @@ class ViewerPage(QWidget):
             self._filmstrip.set_current(self._index)
 
     def set_items(self, items: list[MediaItem], index: int = 0) -> None:
+        self._pdf_slider_timer.stop()
         self._items = list(items)
         self._index = max(0, min(index, len(self._items) - 1)) if self._items else -1
         self._page_index = 0
@@ -1284,6 +1395,7 @@ class ViewerPage(QWidget):
 
     def shutdown(self) -> None:
         self._generation += 1
+        self._pdf_slider_timer.stop()
         self._pool.clear()
         self._release_animation()
         self._anim_pool.clear()
@@ -1305,6 +1417,8 @@ class ViewerPage(QWidget):
         item = self.current_item()
         if item is None:
             return
+        # A pending slider jump belongs to the page/item being left behind.
+        self._pdf_slider_timer.stop()
         self._generation += 1
         self._pool.clear()
         self._release_animation()
@@ -1443,26 +1557,45 @@ class ViewerPage(QWidget):
         self._prev_btn.setToolTip(tooltip_prev)
         self._next_btn.setToolTip(tooltip_next)
 
-    def _update_page_buttons(self) -> None:
+    def _is_paged_document(self) -> bool:
         item = self.current_item()
-        is_doc = item is not None and item.kind in config.DOCUMENT_KINDS
-        visible = bool(is_doc and self._page_count > 1 and not self._has_error)
-        for widget in (
-            self._page_prev_btn,
-            self._page_label,
-            self._page_next_btn,
-            self._page_sep,
-        ):
-            widget.setVisible(visible)
-        if visible:
-            self._page_label.setText(f"{self._page_index + 1} / {self._page_count}")
-            enabled = not self._loading
-            self._page_prev_btn.setEnabled(enabled and self._page_index > 0)
-            self._page_next_btn.setEnabled(
-                enabled and self._page_index < self._page_count - 1
-            )
-            self._page_prev_btn.setToolTip("上一页 (PageUp)")
-            self._page_next_btn.setToolTip("下一页 (PageDown)")
+        return bool(
+            item is not None
+            and item.kind in config.DOCUMENT_KINDS
+            and self._page_count > 1
+            and not self._has_error
+        )
+
+    def _update_page_buttons(self) -> None:
+        visible = self._is_paged_document()
+        self._pdf_page_bar.setVisible(visible)
+        if not visible:
+            return
+        count = max(1, int(self._page_count))
+        index = max(0, min(self._page_index, count - 1))
+        sliding = self._pdf_slider.isSliderDown()
+        self._pdf_page_syncing = True
+        try:
+            self._pdf_slider.setRange(0, count - 1)
+            self._pdf_slider.setSingleStep(1)
+            self._pdf_slider.setPageStep(1)
+            self._pdf_slider.setEnabled(True)
+            self._pdf_page_input.setEnabled(True)
+            self._pdf_page_validator.setRange(1, 999999)
+            if not sliding:
+                self._pdf_slider.setValue(index)
+                typing = (
+                    self._pdf_page_input.hasFocus()
+                    and self._pdf_page_input.isModified()
+                )
+                if not typing:
+                    self._pdf_page_input.setText(str(index + 1))
+                    self._pdf_page_input.setModified(False)
+            self._page_label.setText(f"/ {count} 页")
+        finally:
+            self._pdf_page_syncing = False
+        self._page_prev_btn.setEnabled(index > 0)
+        self._page_next_btn.setEnabled(index < count - 1)
 
     def _refresh_controls(self) -> None:
         item = self.current_item()
@@ -1569,13 +1702,75 @@ class ViewerPage(QWidget):
         self._go_to_index(int(index))
 
     def _go_page(self, delta: int) -> None:
-        if not self._items or self._page_count <= 1:
+        if not self._is_paged_document():
             return
         new_page = self._page_index + delta
         if new_page < 0 or new_page >= self._page_count:
             return
-        self._page_index = new_page
+        self._pdf_slider_timer.stop()
+        self._jump_to_pdf_page(new_page)
+
+    def _jump_to_pdf_page(self, page_index: int) -> None:
+        if not self._is_paged_document():
+            return
+        target = max(0, min(int(page_index), self._page_count - 1))
+        if target == self._page_index:
+            self._update_page_buttons()
+            return
+        self._pdf_slider_timer.stop()
+        self._page_index = target
         self._load_current()
+
+    def _on_pdf_slider_changed(self, value: int) -> None:
+        if self._pdf_page_syncing or not self._is_paged_document():
+            return
+        target = max(0, min(int(value), self._page_count - 1))
+        self._pdf_page_syncing = True
+        try:
+            self._pdf_page_input.setText(str(target + 1))
+            self._pdf_page_input.setModified(False)
+        finally:
+            self._pdf_page_syncing = False
+        # Rendering a PDF page is heavier than swapping an animation frame;
+        # debounce while dragging and also commit immediately on release.
+        self._pdf_slider_timer.start()
+
+    def _on_pdf_slider_released(self) -> None:
+        if self._pdf_page_syncing:
+            return
+        self._pdf_slider_timer.stop()
+        self._commit_pdf_slider()
+
+    def _commit_pdf_slider(self) -> None:
+        if self._pdf_page_syncing or not self._is_paged_document():
+            return
+        self._jump_to_pdf_page(int(self._pdf_slider.value()))
+
+    def _on_pdf_page_input_committed(self) -> None:
+        if self._pdf_page_syncing or not self._is_paged_document():
+            return
+        text = self._pdf_page_input.text().strip()
+        count = self._page_count
+        try:
+            value = int(text)
+        except ValueError:
+            self._pdf_page_syncing = True
+            try:
+                self._pdf_page_input.setText(str(self._page_index + 1))
+                self._pdf_page_input.setModified(False)
+            finally:
+                self._pdf_page_syncing = False
+            return
+        target = max(0, min(value - 1, count - 1))
+        self._pdf_slider_timer.stop()
+        self._pdf_page_syncing = True
+        try:
+            self._pdf_page_input.setText(str(target + 1))
+            self._pdf_page_input.setModified(False)
+            self._pdf_slider.setValue(target)
+        finally:
+            self._pdf_page_syncing = False
+        self._jump_to_pdf_page(target)
 
     def _request_back(self) -> None:
         if not self._confirm_discard_rotation():

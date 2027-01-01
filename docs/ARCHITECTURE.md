@@ -31,14 +31,14 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 
 | 部分 | 文件数 | 约行数 |
 | --- | ---: | ---: |
-| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.24 万行） | 30 | 18,978 |
-| Python 工具（`tools/`） | 13 | 1,671 |
-| Python 测试（`tests/`） | 17 | 11,494 |
+| Python 运行时 + 界面（`xingtu/`，其中 `ui/` 约 1.26 万行） | 30 | 19,173 |
+| Python 工具（`tools/`） | 12 | 1,669 |
+| Python 测试（`tests/`） | 17 | 11,569 |
 | C#（`shell_ext/src/`） | 4 | 1,961 |
 | PowerShell 脚本 | 4 | 405 |
 | Inno Setup 脚本 | 1 | 163 |
 
-测试共 **433 项**（15 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
+测试共 **434 项**（15 个 `test_*.py`），分布见 [`TESTING.md`](TESTING.md)。
 
 ### 整体分层
 
@@ -113,6 +113,20 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
   写当前画面的临时 PNG 到 `%TEMP%/xingtu-drag-*`）并附带当前 `QImage` 位图；`_start_drag_out` 用
   `QDrag.exec(CopyAction)` 交给 OLE / Photoshop 等软件，并设置缩略拖影。`shutdown()` 清理临时目录。
 
+### PDF 分页条
+
+- `ViewerPage._build_pdf_page_bar` 在动图条同一位置构建 `QFrame#pdfPageBar`（`theme.CANVAS_*` 令牌，
+  浅/深主题一致）：上一页/下一页按钮、`QSlider#pdfPageSlider`、可输入的 `QLineEdit#pdfPageInput`
+  与 “/ N 页” 标签；多页文档时显示，其余情况由 `_update_page_buttons` 隐藏。
+- 滑块 `valueChanged → _on_pdf_slider_changed` 只更新输入框的显示并启动 `_pdf_slider_timer`
+  （140ms 单次防抖）；`sliderReleased → _on_pdf_slider_released` 立即提交。`_jump_to_pdf_page` 只设置
+  `_page_index` 并走原有 `_load_current()`（后台渲染 + `generation` 丢弃过期结果）。拖动期间
+  `_update_page_buttons` 不会把滑块/输入框倒回旧页；`_load_current` 会停止旧定时器。
+- 页码输入在 `returnPressed` 与 `editingFinished` 提交：`QIntValidator(1, 999999)` 允许输入越界数字，
+  提交时钳制到 1..page_count；空/非数字恢复当前页。输入框只在本页生效，不会触发批量或写 PDF。
+- `PageUp` / `PageDown` 与两个箭头仍调用 `_go_page(delta)`；`_go_page` 现在走同一个
+  `_jump_to_pdf_page`。测试见 `test_ui_core.test_pdf_paging` 与 `test_pdf_pager_is_hidden_for_images`。
+
 ### 编辑/转换/批量
 
 - 旋转只改 `ViewerPage._rotation` 并在内存里生成旋转后的 `QImage`；“保存副本”用 `imaging.rotate_image`
@@ -173,7 +187,7 @@ Java、Go、数据库、服务端或云服务。Qt 的 C++ 实现、resvg/cadkit
 | `xingtu/ui/main_window.py` | 主窗口：侧边栏、内容栈、文件夹页、设置入口、查看器切换、单实例目标打开、主题重建 `_rebuild_for_theme` |
 | `xingtu/ui/welcome.py` | 欢迎页与自绘黑白插画 |
 | `xingtu/ui/gallery.py` | 缩略图网格、异步缩略图加载、搜索/排序、右键菜单、批量选择 |
-| `xingtu/ui/viewer.py` | 查看器：`ImageCanvas` 自绘（缩放/平移/旋转/棋盘格/拖出）、顶部栏、底栏、动图控制条、底部缩略图条、右键菜单、复制/转换/信息、滚轮翻图、快捷键（含 `Ctrl+Enter`） |
+| `xingtu/ui/viewer.py` | 查看器：`ImageCanvas` 自绘（缩放/平移/旋转/棋盘格/拖出）、顶部栏、底栏、动图控制条、PDF 分页条（滑块/页码输入）、底部缩略图条、右键菜单、复制/转换/信息、滚轮翻图、快捷键（含 `Ctrl+Enter`） |
 | `xingtu/ui/filmstrip.py` | 底部水平缩略图条；异步缩略图、当前项高亮、自动滚动、滚轮横向滚动 |
 | `xingtu/ui/crop_dialog.py` / `adjust_dialog.py` / `batch_dialog.py` | 裁剪、调整/压缩、批量处理对话框 |
 | `xingtu/ui/settings_dialog.py` | 卡片式设置：外观、浏览、默认打开格式（含“更多格式”折叠）、资源管理器缩略图（UAC 入口）、存储、关于 |

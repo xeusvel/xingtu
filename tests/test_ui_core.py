@@ -345,15 +345,90 @@ class ViewerTests(UITestCase):
         pump(0.1)
         self._open(viewer, items, "sample.pdf")
         self.assertGreaterEqual(viewer._page_count, 2)
-        self.assertTrue(viewer._page_label.isVisible())
-        self.assertEqual(viewer._page_label.text(), f"1 / {viewer._page_count}")
+        self.assertTrue(viewer._pdf_page_bar.isVisible())
+        self.assertTrue(viewer._pdf_slider.isVisible())
+        self.assertEqual(viewer._pdf_slider.maximum(), viewer._page_count - 1)
+        self.assertEqual(viewer._pdf_slider.value(), 0)
+        self.assertEqual(viewer._pdf_page_input.text(), "1")
+        self.assertEqual(viewer._page_label.text(), f"/ {viewer._page_count} 页")
         self.assertFalse(viewer._crop_btn.isVisible())
         self.assertFalse(viewer._rotate_left_btn.isVisible())
         viewer._go_page(1)
         self.assertTrue(wait_until(lambda: not viewer.is_loading(), 20))
         self.assertEqual(viewer._page_index, 1)
-        self.assertEqual(viewer._page_label.text(), f"2 / {viewer._page_count}")
+        self.assertEqual(viewer._pdf_slider.value(), 1)
+        self.assertEqual(viewer._pdf_page_input.text(), "2")
         self.assertIn("第 2 /", viewer._subtitle_label.text())
+
+        # Slider: choose a later page, wait for the debounced render.
+        target = viewer._page_count - 1
+        viewer._pdf_slider.setValue(target)
+        self.assertTrue(
+            wait_until(
+                lambda: viewer._page_index == target and not viewer.is_loading(), 20
+            )
+        )
+        self.assertEqual(viewer._pdf_page_input.text(), str(target + 1))
+        self.assertIn(f"第 {target + 1} /", viewer._subtitle_label.text())
+
+        # Manual page input: type "1" + Enter jumps back to the first page.
+        viewer.activateWindow()
+        viewer._pdf_page_input.setFocus(Qt.FocusReason.OtherFocusReason)
+        pump(0.05)
+        viewer._pdf_page_input.setText("1")
+        QTest.keyClick(viewer._pdf_page_input, Qt.Key.Key_Return)
+        self.assertTrue(
+            wait_until(
+                lambda: viewer._page_index == 0 and not viewer.is_loading(), 20
+            )
+        )
+        self.assertEqual(viewer._pdf_page_input.text(), "1")
+        self.assertEqual(viewer._pdf_slider.value(), 0)
+
+        # Out-of-range input is clamped to the last page, not rejected silently.
+        viewer._pdf_page_input.setText("999")
+        QTest.keyClick(viewer._pdf_page_input, Qt.Key.Key_Return)
+        self.assertTrue(
+            wait_until(
+                lambda: viewer._page_index == target and not viewer.is_loading(), 20
+            )
+        )
+        self.assertEqual(viewer._pdf_page_input.text(), str(target + 1))
+
+        # Prev / next arrow buttons still page through as before.
+        viewer._page_prev_btn.click()
+        self.assertTrue(
+            wait_until(
+                lambda: viewer._page_index == target - 1
+                and not viewer.is_loading(),
+                20,
+            )
+        )
+        self.assertEqual(viewer._pdf_page_input.text(), str(target))
+
+        # Releasing the slider commits the chosen page immediately.
+        viewer._pdf_slider.setValue(target)
+        viewer._on_pdf_slider_released()
+        self.assertTrue(
+            wait_until(
+                lambda: viewer._page_index == target and not viewer.is_loading(), 20
+            )
+        )
+
+        # Empty input restores the current page number instead of navigating.
+        viewer._pdf_page_input.setText("")
+        viewer._on_pdf_page_input_committed()
+        self.assertEqual(viewer._page_index, target)
+        self.assertEqual(viewer._pdf_page_input.text(), str(target + 1))
+
+    def test_pdf_pager_is_hidden_for_images(self) -> None:
+        items = self._items()
+        viewer = ViewerPage()
+        viewer.resize(1200, 800)
+        viewer.show()
+        pump(0.1)
+        self._open(viewer, items, "alpha.jpg")
+        self.assertFalse(viewer._pdf_page_bar.isVisible())
 
     def test_broken_image_shows_friendly_error(self) -> None:
         items = self._items()

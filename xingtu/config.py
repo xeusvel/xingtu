@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = "星图"
 APP_NAME_EN = "XingTu"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 APP_TAGLINE = "把每一帧，收进星河"
 APP_ID = "XingTu"
 

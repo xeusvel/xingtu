@@ -53,6 +53,13 @@ $argsList = @(
     # pypdfium2 optionally integrates with OpenCV when it happens to be
     # installed; XingTu does not use cv2, so never bundle its ~125 MB runtime.
     '--exclude-module', 'cv2',
+    # Likewise exclude optional analysis libraries that a developer machine
+    # may have installed; none are XingTu dependencies and PyInstaller would
+    # otherwise pull them in via optional imports (~65 MB for scipy).
+    '--exclude-module', 'scipy',
+    '--exclude-module', 'matplotlib',
+    '--exclude-module', 'pandas',
+    '--exclude-module', 'sklearn',
     (Join-Path $root 'run_xingtu.py')
 )
 if (-not $SkipClean) {

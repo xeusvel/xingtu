@@ -155,6 +155,18 @@ def main() -> int:
             wait(app, 400)
         snap(w, "04_viewer_animation_light.png")
 
+    pdf_index = next(
+        (i for i, item in enumerate(w._visible_items) if item.name == "设计稿.pdf"), None
+    )
+    if pdf_index is not None:
+        w._open_viewer_at(pdf_index)
+        wait(app, 1600)
+        viewer = w._viewer
+        if viewer._page_count > 1:
+            viewer._pdf_slider.setValue(min(2, viewer._page_count - 1))
+            wait(app, 700)
+            snap(w, "15_pdf_pager_light.png")
+
     w._show_folder_page()
     wait(app, 300)
     dlg = SettingsDialog(w._settings, w._store, w)
